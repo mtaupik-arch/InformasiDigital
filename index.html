@@ -13765,31 +13765,97 @@ function updateWaliPrintBars() {
 let _lastSyaratPayload = null;
 let _lastNilaiPayload = null;
 
+/** Cetak / simpan PDF — pakai iframe (hindari halaman putih dari window.open + noopener) */
 function openPrintWindow(htmlBody, title) {
-  const w = window.open('', '_blank', 'noopener,noreferrer,width=900,height=700');
-  if (!w) { toast('Izinkan popup untuk mencetak', 'err'); return; }
-  w.document.open();
-  w.document.write(`<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><title>${title || 'Cetak'}</title>
+  const safeTitle = String(title || 'Cetak').replace(/</g, '');
+  const fullHtml = `<!DOCTYPE html><html lang="id"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${safeTitle}</title>
 <style>
-  body{font-family:'Segoe UI',Tahoma,sans-serif;color:#111;margin:12px;font-size:12px}
-  h1{font-size:16px;color:#0000E6;margin:0 0 4px}
-  h2{font-size:14px;margin:0 0 6px;color:#1a237e}
-  .sub{font-size:11px;color:#555;margin-bottom:10px}
-  .meta p{margin:2px 0;font-size:12px}
-  table{width:100%;border-collapse:collapse;font-size:11px;margin-top:8px}
-  th,td{border:1px solid #333;padding:4px 6px;text-align:left}
-  th{background:#eef3fa}
-  .banner{margin-top:12px;padding:10px;border:1.5px solid #333;font-weight:800;text-align:center;font-size:13px}
-  .banner.ok{background:#e8f5e9;color:#1b5e20}
-  .banner.fail{background:#ffebee;color:#b71c1c}
-  .banner.warn{background:#fff8e1;color:#e65100}
-  .sheet{page-break-after:always;padding-bottom:16px}
-  .sheet:last-child{page-break-after:auto}
-  @media print{body{margin:8px}}
-</style></head><body>${htmlBody}
-<script>window.onload=function(){setTimeout(function(){window.print()},300)}<\/script>
-</body></html>`);
-  w.document.close();
+  * { box-sizing: border-box; }
+  body { font-family: 'Segoe UI', Tahoma, Arial, sans-serif; color: #111; margin: 16px; font-size: 12px; background: #fff; }
+  h1 { font-size: 17px; color: #0d47a1; margin: 0 0 4px; }
+  h2 { font-size: 14px; margin: 0 0 6px; color: #1a237e; }
+  .sub { font-size: 11px; color: #555; margin-bottom: 10px; }
+  .meta p { margin: 2px 0; font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 8px; }
+  th, td { border: 1px solid #333; padding: 5px 7px; text-align: left; }
+  th { background: #e3f2fd; font-weight: 700; }
+  .banner { margin-top: 14px; padding: 12px; border: 1.5px solid #333; font-weight: 800; text-align: center; font-size: 13px; border-radius: 4px; }
+  .banner.ok { background: #e8f5e9; color: #1b5e20; }
+  .banner.fail { background: #ffebee; color: #b71c1c; }
+  .banner.warn { background: #fff8e1; color: #e65100; }
+  .sheet { page-break-after: always; padding-bottom: 18px; margin-bottom: 12px; }
+  .sheet:last-child { page-break-after: auto; }
+  .print-toolbar { position: sticky; top: 0; z-index: 9; background: #f5f7fa; border: 1px solid #cfd8dc; padding: 8px 12px; margin: -8px -8px 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .print-toolbar button { cursor: pointer; padding: 8px 14px; border-radius: 8px; border: 1px solid #1565c0; background: #1565c0; color: #fff; font-weight: 700; font-size: 13px; }
+  .print-toolbar button.secondary { background: #fff; color: #1565c0; }
+  .print-toolbar span { font-size: 11px; color: #546e7a; }
+  @media print {
+    body { margin: 8mm; }
+    .print-toolbar { display: none !important; }
+    .sheet { page-break-after: always; }
+    .sheet:last-child { page-break-after: auto; }
+  }
+</style>
+</head><body>
+<div class="print-toolbar">
+  <button type="button" onclick="window.print()">🖨 Cetak / Simpan PDF</button>
+  <button type="button" class="secondary" onclick="window.close()">Tutup</button>
+  <span>Pilih printer <b>Save as PDF</b> / <b>Microsoft Print to PDF</b> untuk unduh PDF.</span>
+</div>
+${htmlBody || '<p style="color:#c62828">Tidak ada konten untuk dicetak.</p>'}
+</body></html>`;
+
+  // 1) Utama: buka tab baru via Blob URL (konten pasti tampil, tidak putih)
+  try {
+    const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const w = window.open(url, '_blank');
+    if (w) {
+      // cabut URL setelah tab sempat load
+      setTimeout(() => { try { URL.revokeObjectURL(url); } catch (_) {} }, 60000);
+      try { toast('Halaman cetak dibuka — klik Cetak / Simpan PDF', 'ok'); } catch (_) {}
+      return;
+    }
+    URL.revokeObjectURL(url);
+  } catch (e) {
+    console.warn('print blob tab', e);
+  }
+
+  // 2) Fallback: iframe tersembunyi + dialog print
+  try {
+    const old = document.getElementById('sisPrintFrame');
+    if (old) old.remove();
+    const iframe = document.createElement('iframe');
+    iframe.id = 'sisPrintFrame';
+    iframe.setAttribute('title', safeTitle);
+    iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0;pointer-events:none';
+    document.body.appendChild(iframe);
+    const doc = iframe.contentDocument || iframe.contentWindow.document;
+    doc.open();
+    doc.write(fullHtml);
+    doc.close();
+    const doPrint = () => {
+      try {
+        iframe.contentWindow.focus();
+        iframe.contentWindow.print();
+      } catch (e2) {
+        console.warn('iframe print', e2);
+        toast('Gagal membuka dialog cetak. Izinkan popup browser.', 'err');
+      }
+      setTimeout(() => { try { iframe.remove(); } catch (_) {} }, 2000);
+    };
+    // readyState / load
+    if (doc.readyState === 'complete') setTimeout(doPrint, 200);
+    else iframe.onload = () => setTimeout(doPrint, 200);
+    return;
+  } catch (e) {
+    console.warn('print iframe', e);
+  }
+
+  toast('Gagal membuka halaman cetak. Izinkan popup untuk situs ini.', 'err');
 }
 
 function buildSyaratPrintHtml(payload) {
@@ -13828,21 +13894,40 @@ function buildSyaratPrintHtml(payload) {
 
 function buildNilaiPrintHtml(payload) {
   const s = payload?.siswa || {};
-  const rows = payload?.rows || [];
-  const cols = payload?.columns || ['NRH', 'NR'];
+  const rows = payload?.rows || payload?.mapel || payload?.nilai || [];
+  let cols = payload?.columns || [];
+  if (!cols.length && rows.length) {
+    // deteksi kolom dari scores object
+    const keys = new Set();
+    rows.forEach(r => {
+      const sc = r.scores || r.nilai || {};
+      if (sc && typeof sc === 'object') Object.keys(sc).forEach(k => keys.add(k));
+      if (r.nr != null) keys.add('NR');
+      if (r.nrh != null) keys.add('NRH');
+    });
+    cols = [...keys];
+    if (!cols.length) cols = ['NRH', 'NR'];
+  }
+  if (!cols.length) cols = ['NRH', 'NR'];
+  // normalisasi: columns bisa {key,label} atau string
+  const colKeys = cols.map(c => (typeof c === 'object' ? (c.key || c.nama || c.label || '') : String(c))).filter(Boolean);
+  const colLabels = cols.map(c => (typeof c === 'object' ? (c.label || c.nama || c.key || '') : String(c))).filter(Boolean);
   const sekolah = (store.sekolah && store.sekolah.nama) || document.querySelector('.nama-sekolah')?.textContent || 'Sekolah';
   const aktif = (store.periode || []).find(p => String(p.status || '').toLowerCase() === 'aktif');
   const per = aktif ? `${aktif.tahun_ajaran || ''} · ${aktif.semester || ''}` : '';
-  const head = cols.map(c => `<th>${escapeHtml(c)}</th>`).join('');
+  const head = colLabels.map(c => `<th>${escapeHtml(c)}</th>`).join('');
   const body = rows.length
     ? rows.map((r, i) => {
-        const cells = cols.map(c => {
-          const v = r.scores?.[c];
-          return `<td>${v == null || v === '' ? '—' : v}</td>`;
+        const sc = r.scores || r.nilai || {};
+        const cells = colKeys.map(c => {
+          let v = sc[c];
+          if (v == null && c === 'NR') v = r.nr;
+          if (v == null && c === 'NRH') v = r.nrh;
+          return `<td style="text-align:center">${v == null || v === '' ? '—' : escapeHtml(String(v))}</td>`;
         }).join('');
-        return `<tr><td>${i + 1}</td><td>${escapeHtml(r.mapel_nama || r.mapel || '')}</td>${cells}</tr>`;
+        return `<tr><td style="text-align:center">${i + 1}</td><td>${escapeHtml(r.mapel_nama || r.mapel || r.nama_mapel || '')}</td>${cells}</tr>`;
       }).join('')
-    : `<tr><td colspan="${2 + cols.length}">Belum ada data nilai</td></tr>`;
+    : `<tr><td colspan="${2 + colKeys.length}">Belum ada data nilai</td></tr>`;
   return `<div class="sheet">
     <h1>Laporan Nilai Siswa</h1>
     <div class="sub">${escapeHtml(sekolah)}${per ? ' · ' + escapeHtml(per) : ''}</div>
@@ -13851,17 +13936,26 @@ function buildNilaiPrintHtml(payload) {
       <p><b>NISN</b>: ${escapeHtml(s.nisn || '—')} &nbsp; <b>Kelas</b>: ${escapeHtml(s.kelas || '—')}</p>
     </div>
     <table>
-      <thead><tr><th>No</th><th>Mata Pelajaran</th>${head}</tr></thead>
+      <thead><tr><th style="width:36px">No</th><th>Mata Pelajaran</th>${head}</tr></thead>
       <tbody>${body}</tbody>
     </table>
   </div>`;
 }
 
 async function printSyaratOne() {
-  if (!_lastSyaratPayload || !_lastSyaratPayload.siswa?.nisn) {
-    toast('Muat data siswa dulu', 'err'); return;
+  let payload = _lastSyaratPayload;
+  if (!payload || !payload.siswa?.nisn) {
+    toast('Muat data siswa dulu (cari & tampilkan syarat)', 'err'); return;
   }
-  openPrintWindow(buildSyaratPrintHtml(_lastSyaratPayload), 'Syarat Naik - ' + (_lastSyaratPayload.siswa.nama || ''));
+  // pastikan data segar
+  try {
+    const res = await apiCall('cek_syarat_kehadiran', { nisn: String(payload.siswa.nisn).replace(/\D/g, '') });
+    payload = res.data || res;
+    _lastSyaratPayload = payload;
+  } catch (_) {}
+  const html = buildSyaratPrintHtml(payload);
+  if (!html || html.length < 40) { toast('Konten cetak kosong', 'err'); return; }
+  openPrintWindow(html, 'Syarat Naik - ' + (payload.siswa?.nama || ''));
 }
 
 async function printSyaratKelas() {
@@ -13882,10 +13976,18 @@ async function printSyaratKelas() {
 }
 
 async function printNilaiOne() {
-  if (!_lastNilaiPayload || !_lastNilaiPayload.siswa?.nisn) {
-    toast('Muat data siswa dulu', 'err'); return;
+  let payload = _lastNilaiPayload;
+  if (!payload || !payload.siswa?.nisn) {
+    toast('Muat data siswa dulu (cari & tampilkan nilai)', 'err'); return;
   }
-  openPrintWindow(buildNilaiPrintHtml(_lastNilaiPayload), 'Nilai - ' + (_lastNilaiPayload.siswa.nama || ''));
+  try {
+    const res = await apiCall('nilai_saya', { nisn: String(payload.siswa.nisn).replace(/\D/g, '') });
+    payload = res.data || res;
+    _lastNilaiPayload = payload;
+  } catch (_) {}
+  const html = buildNilaiPrintHtml(payload);
+  if (!html || html.length < 40) { toast('Konten cetak kosong', 'err'); return; }
+  openPrintWindow(html, 'Nilai - ' + (payload.siswa?.nama || ''));
 }
 
 async function printNilaiKelas() {
