@@ -13877,7 +13877,7 @@ function openPrintWindow(htmlBody, title) {
 <div class="print-toolbar">
   <button type="button" onclick="window.print()">🖨 Cetak / Simpan PDF</button>
   <button type="button" class="secondary" onclick="window.close()">Tutup</button>
-  <span>Pilih printer <b>Save as PDF</b> / <b>Microsoft Print to PDF</b> untuk unduh PDF.</span>
+  <span>Pilih printer <b>Save as PDF</b> / <b>Microsoft Print to PDF</b> · aktifkan <b>Background graphics</b> agar warna tampil.</span>
 </div>
 ${htmlBody || '<p style="color:#c62828">Tidak ada konten untuk dicetak.</p>'}
 </body></html>`;
@@ -13938,47 +13938,59 @@ function buildSyaratPrintHtml(payload) {
   const sekolah = (store.sekolah && store.sekolah.nama) || document.querySelector('.nama-sekolah')?.textContent || 'Sekolah';
   const jenis = st.jenis_syarat === 'lulus' ? 'Lulus' : 'Naik Kelas';
   const ok = !!st.memenuhi;
-  const bannerCls = ok ? 'ok' : 'fail';
-  const bannerTxt = ok
-    ? ('↑ MEMENUHI SYARAT ' + jenis.toUpperCase() + ' (' + (st.persen ?? 0) + '% ≥ ' + (st.batas ?? 80) + '%)')
-    : ('↓ BELUM MEMENUHI SYARAT ' + jenis.toUpperCase() + ' (' + (st.persen ?? 0) + '% < ' + (st.batas ?? 80) + '%)');
   const persen = Number(st.persen);
-  let persenCls = '';
+  const batas = st.batas != null ? Number(st.batas) : 80;
+
+  // Warna persen seperti web
+  let persenColor = '#0000E6';
   if (Number.isFinite(persen)) {
-    if (typeof nsNilaiClass === 'function') persenCls = nsNilaiClass(persen) || '';
-    else if (persen < 70) persenCls = 'nilai-merah';
-    else if (persen < 80) persenCls = 'nilai-oranye';
-    else if (persen < 90) persenCls = 'nilai-hijau';
-    else persenCls = 'nilai-biru';
+    if (persen < 70) persenColor = '#c62828';
+    else if (persen < 80) persenColor = '#ef6c00';
+    else if (persen < 90) persenColor = '#2e7d32';
+    else persenColor = '#0000E6';
   }
-  const row = (cls, label, val) =>
-    `<div class="syarat-row ${cls}"><span>${label}</span><span class="sr-val">${val ?? 0}</span></div>`;
-  return `<div class="sheet">
-    <h1>Cek Syarat ${escapeHtml(jenis)}</h1>
-    <div class="sub">${escapeHtml(sekolah)} · ${escapeHtml(String(st.tgl_mulai || '') + ' s/d ' + String(st.tgl_akhir || ''))}</div>
-    <div class="meta">
-      <p><b>Nama</b>: ${escapeHtml(s.nama || '—')}</p>
-      <p><b>NISN</b>: ${escapeHtml(s.nisn || '—')}</p>
-      <p><b>Kelas</b>: ${escapeHtml(s.kelas || '—')}</p>
+
+  // Inline style agar warna ikut ke PDF (print-color-adjust)
+  const card = (bg, border, color, label, val) =>
+    `<div style="display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border-radius:8px;border:1.5px solid ${border};background:${bg};color:${color};font-size:12px;font-weight:600;-webkit-print-color-adjust:exact;print-color-adjust:exact">
+      <span>${label}</span>
+      <span style="font-size:15px;font-weight:800;min-width:28px;text-align:right">${val ?? 0}</span>
+    </div>`;
+
+  const bannerBg = ok ? '#e8f5e9' : '#ffebee';
+  const bannerBd = ok ? '#81c784' : '#e57373';
+  const bannerFg = ok ? '#1b5e20' : '#b71c1c';
+  const bannerTxt = ok
+    ? `↑ MEMENUHI SYARAT ${jenis.toUpperCase()} (${Number.isFinite(persen) ? persen : (st.persen ?? 0)}% ≥ ${batas}%)`
+    : `↓ BELUM MEMENUHI SYARAT ${jenis.toUpperCase()} (${Number.isFinite(persen) ? persen : (st.persen ?? 0)}% < ${batas}%)`;
+
+  return `<div class="sheet" style="font-family:'Segoe UI',Tahoma,Arial,sans-serif;color:#111">
+    <h1 style="font-size:17px;color:#0000E6;margin:0 0 4px;font-weight:800">Cek Syarat ${escapeHtml(jenis)}</h1>
+    <div style="font-size:11px;color:#546e7a;margin-bottom:12px">${escapeHtml(sekolah)} · ${escapeHtml(String(st.tgl_mulai || '') + ' s/d ' + String(st.tgl_akhir || ''))}</div>
+    <div style="background:#f5f7ff;border:1px solid #c5cae9;border-radius:10px;padding:10px 12px;margin-bottom:12px;-webkit-print-color-adjust:exact;print-color-adjust:exact">
+      <p style="margin:3px 0;font-size:12px"><b style="color:#1a237e;display:inline-block;min-width:52px">Nama</b>: ${escapeHtml(s.nama || '—')}</p>
+      <p style="margin:3px 0;font-size:12px"><b style="color:#1a237e;display:inline-block;min-width:52px">NISN</b>: ${escapeHtml(s.nisn || '—')}</p>
+      <p style="margin:3px 0;font-size:12px"><b style="color:#1a237e;display:inline-block;min-width:52px">Kelas</b>: ${escapeHtml(s.kelas || '—')}</p>
     </div>
-    <div class="syarat-grid">
-      ${row('sr-netral', 'Hari sesi berjalan', st.hari_sesi_berjalan)}
-      ${row('sr-netral', 'Sesi efektif', st.sesi_efektif)}
-      ${row('sr-tw', 'Tepat Waktu (TW)', st.tw)}
-      ${row('sr-tl', 'Terlambat (TL)', st.tl)}
-      ${row('sr-sakit', 'Sakit', st.sakit)}
-      ${row('sr-izin', 'Izin', st.izin)}
-      ${row('sr-alpa', 'Alpa', st.alpa)}
-      ${row('sr-bolos', 'Bolos', st.bolos)}
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px">
+      ${card('#f5f7fa','#cfd8dc','#37474f','Hari sesi berjalan', st.hari_sesi_berjalan)}
+      ${card('#f5f7fa','#cfd8dc','#37474f','Sesi efektif', st.sesi_efektif)}
+      ${card('#e8f5e9','#a5d6a7','#2e7d32','Tepat Waktu (TW)', st.tw)}
+      ${card('#fff8e1','#ffe082','#ef6c00','Terlambat (TL)', st.tl)}
+      ${card('#f3e5f5','#ce93d8','#7b1fa2','Sakit', st.sakit)}
+      ${card('#e3f2fd','#90caf9','#1565c0','Izin', st.izin)}
+      ${card('#ffebee','#ef9a9a','#c62828','Alpa', st.alpa)}
+      ${card('#ffcdd2','#ef9a9a','#b71c1c','Bolos', st.bolos)}
     </div>
-    <div class="syarat-pct">
-      <div class="sp-label">Persentase Kehadiran Akurat</div>
-      <div class="sp-num ${persenCls}">${Number.isFinite(persen) ? (Math.round(persen * 100) / 100) : (st.persen ?? 0)}%</div>
-      <div class="sp-sub">Nilai Hadir: ${st.nilai_hadir ?? 0} / ${st.sesi_efektif || 0} · Batas: ${st.batas ?? 80}% · TW=1 · TL=0.8</div>
+    <div style="margin-top:14px;padding:16px;border-radius:12px;background:linear-gradient(135deg,#e8eaf6,#e3f2fd);border:1px solid #9fa8da;text-align:center;-webkit-print-color-adjust:exact;print-color-adjust:exact">
+      <div style="font-size:11px;color:#3949ab;font-weight:700;letter-spacing:.3px;text-transform:uppercase">Persentase Kehadiran Akurat</div>
+      <div style="font-size:30px;font-weight:900;margin:6px 0;color:${persenColor}">${Number.isFinite(persen) ? (Math.round(persen * 100) / 100) : (st.persen ?? 0)}%</div>
+      <div style="font-size:11px;color:#546e7a">Nilai Hadir: <b>${st.nilai_hadir ?? 0}</b> / ${st.sesi_efektif || 0} · Batas: ${batas}% · TW=1 · TL=0.8</div>
     </div>
-    <div class="banner ${bannerCls}">${escapeHtml(bannerTxt)}</div>
+    <div style="margin-top:14px;padding:12px 14px;border-radius:10px;background:${bannerBg};color:${bannerFg};border:1.5px solid ${bannerBd};font-weight:800;text-align:center;font-size:13px;-webkit-print-color-adjust:exact;print-color-adjust:exact">${escapeHtml(bannerTxt)}</div>
   </div>`;
 }
+
 
 function buildNilaiPrintHtml(payload) {
   const s = payload?.siswa || {};
@@ -14002,67 +14014,64 @@ function buildNilaiPrintHtml(payload) {
   const aktif = (store.periode || []).find(p => String(p.status || '').toLowerCase() === 'aktif');
   const per = aktif ? `${aktif.tahun_ajaran || ''} · ${aktif.semester || ''}` : '';
 
-  function scoreCls(v) {
-    if (v == null || v === '' || v === '—') return '';
-    if (typeof nsNilaiClass === 'function') return nsNilaiClass(v) || '';
-    if (typeof nilaiScoreClass === 'function') return nilaiScoreClass(v) || '';
+  function scoreColor(v) {
+    if (v == null || v === '' || v === '—') return '#78909c';
     const n = Number(v);
-    if (!Number.isFinite(n)) return '';
-    if (n < 70) return 'nilai-merah';
-    if (n < 80) return 'nilai-oranye';
-    if (n < 90) return 'nilai-hijau';
-    return 'nilai-biru';
+    if (!Number.isFinite(n)) return '#333';
+    if (n < 70) return '#c62828';
+    if (n < 80) return '#ef6c00';
+    if (n < 90) return '#2e7d32';
+    return '#0000E6';
   }
 
-  const head = colLabels.map(c => {
-    const isNr = String(c).toUpperCase() === 'NR';
-    return `<th class="ns-score${isNr ? ' ns-nr' : ''}">${escapeHtml(c)}</th>`;
-  }).join('');
+  const head = colLabels.map(c =>
+    `<th style="background:#0000E6;color:#fff;padding:7px 5px;font-size:10px;font-weight:700;text-align:center;border:none;-webkit-print-color-adjust:exact;print-color-adjust:exact">${escapeHtml(c)}</th>`
+  ).join('');
 
   const body = rows.length
     ? rows.map((r, i) => {
         const sc = r.scores || r.nilai || {};
+        const bg = i % 2 === 1 ? '#e3f2fd' : '#ffffff';
         const cells = colKeys.map(c => {
           let v = sc[c];
           if (v == null && c === 'NR') v = r.nr;
           if (v == null && c === 'NRH') v = r.nrh;
           const disp = v == null || v === '' ? '—' : String(v);
-          const cls = scoreCls(v);
           const isNr = String(c).toUpperCase() === 'NR';
-          return `<td class="ns-score ${cls}${isNr ? ' ns-nr' : ''}">${escapeHtml(disp)}</td>`;
+          return `<td style="padding:5px 4px;border-bottom:1px solid #eef2f6;text-align:center;font-weight:${isNr ? 800 : 700};color:${scoreColor(v)};-webkit-print-color-adjust:exact;print-color-adjust:exact">${escapeHtml(disp)}</td>`;
         }).join('');
-        return `<tr>
-          <td class="ns-no">${i + 1}</td>
-          <td class="ns-mapel">${escapeHtml(r.mapel_nama || r.mapel || r.nama_mapel || '')}</td>
+        return `<tr style="background:${bg};-webkit-print-color-adjust:exact;print-color-adjust:exact">
+          <td style="padding:5px 4px;border-bottom:1px solid #eef2f6;text-align:center;color:#666;font-size:10px">${i + 1}</td>
+          <td style="padding:5px 6px;border-bottom:1px solid #eef2f6;text-align:left;font-weight:600;color:#1a237e">${escapeHtml(r.mapel_nama || r.mapel || r.nama_mapel || '')}</td>
           ${cells}
         </tr>`;
       }).join('')
-    : `<tr><td colspan="${2 + colKeys.length}">Belum ada data nilai</td></tr>`;
+    : `<tr><td colspan="${2 + colKeys.length}" style="padding:10px;text-align:center;color:#888">Belum ada data nilai</td></tr>`;
 
-  return `<div class="sheet">
-    <h1>Laporan Nilai Siswa</h1>
-    <div class="sub">${escapeHtml(sekolah)}${per ? ' · ' + escapeHtml(per) : ''}</div>
-    <div class="meta">
-      <p><b>Nama</b>: ${escapeHtml(s.nama || '—')}</p>
-      <p><b>NISN</b>: ${escapeHtml(s.nisn || '—')}</p>
-      <p><b>Kelas</b>: ${escapeHtml(s.kelas || '—')}</p>
+  return `<div class="sheet" style="font-family:'Segoe UI',Tahoma,Arial,sans-serif;color:#111">
+    <h1 style="font-size:17px;color:#0000E6;margin:0 0 4px;font-weight:800">Laporan Nilai Siswa</h1>
+    <div style="font-size:11px;color:#546e7a;margin-bottom:12px">${escapeHtml(sekolah)}${per ? ' · ' + escapeHtml(per) : ''}</div>
+    <div style="background:#f5f7ff;border:1px solid #c5cae9;border-radius:10px;padding:10px 12px;margin-bottom:12px;-webkit-print-color-adjust:exact;print-color-adjust:exact">
+      <p style="margin:3px 0;font-size:12px"><b style="color:#1a237e;display:inline-block;min-width:52px">Nama</b>: ${escapeHtml(s.nama || '—')}</p>
+      <p style="margin:3px 0;font-size:12px"><b style="color:#1a237e;display:inline-block;min-width:52px">NISN</b>: ${escapeHtml(s.nisn || '—')}</p>
+      <p style="margin:3px 0;font-size:12px"><b style="color:#1a237e;display:inline-block;min-width:52px">Kelas</b>: ${escapeHtml(s.kelas || '—')}</p>
     </div>
-    <table class="ns-print">
+    <table style="width:100%;border-collapse:collapse;font-size:11px;margin-top:4px">
       <thead>
         <tr>
-          <th class="ns-no">No</th>
-          <th class="ns-mapel">Mata Pelajaran</th>
+          <th style="background:#0000E6;color:#fff;padding:7px 5px;font-size:10px;width:28px;-webkit-print-color-adjust:exact;print-color-adjust:exact">No</th>
+          <th style="background:#0000E6;color:#fff;padding:7px 8px;font-size:10px;text-align:left;-webkit-print-color-adjust:exact;print-color-adjust:exact">Mata Pelajaran</th>
           ${head}
         </tr>
       </thead>
       <tbody>${body}</tbody>
     </table>
-    <div class="legend">
+    <div style="margin-top:10px;font-size:10px;color:#546e7a">
       Warna nilai:
-      <span class="nilai-merah">&lt;70 merah</span>
-      <span class="nilai-oranye">&lt;80 oranye</span>
-      <span class="nilai-hijau">&lt;90 hijau</span>
-      <span class="nilai-biru">≥90 biru</span>
+      <span style="color:#c62828;font-weight:700">&lt;70 merah</span> ·
+      <span style="color:#ef6c00;font-weight:700">&lt;80 oranye</span> ·
+      <span style="color:#2e7d32;font-weight:700">&lt;90 hijau</span> ·
+      <span style="color:#0000E6;font-weight:700">≥90 biru</span>
     </div>
   </div>`;
 }
