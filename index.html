@@ -13775,28 +13775,102 @@ function openPrintWindow(htmlBody, title) {
 <style>
   * { box-sizing: border-box; }
   body { font-family: 'Segoe UI', Tahoma, Arial, sans-serif; color: #111; margin: 16px; font-size: 12px; background: #fff; }
-  h1 { font-size: 17px; color: #0d47a1; margin: 0 0 4px; }
+  h1 { font-size: 16px; color: #0000E6; margin: 0 0 6px; font-weight: 800; }
   h2 { font-size: 14px; margin: 0 0 6px; color: #1a237e; }
-  .sub { font-size: 11px; color: #555; margin-bottom: 10px; }
-  .meta p { margin: 2px 0; font-size: 12px; }
-  table { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 8px; }
-  th, td { border: 1px solid #333; padding: 5px 7px; text-align: left; }
-  th { background: #e3f2fd; font-weight: 700; }
-  .banner { margin-top: 14px; padding: 12px; border: 1.5px solid #333; font-weight: 800; text-align: center; font-size: 13px; border-radius: 4px; }
-  .banner.ok { background: #e8f5e9; color: #1b5e20; }
-  .banner.fail { background: #ffebee; color: #b71c1c; }
-  .banner.warn { background: #fff8e1; color: #e65100; }
+  .sub { font-size: 11px; color: #546e7a; margin-bottom: 12px; }
+  .meta { background: #f5f7ff; border: 1px solid #c5cae9; border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; }
+  .meta p { margin: 3px 0; font-size: 12px; color: #333; }
+  .meta b { color: #1a237e; min-width: 48px; display: inline-block; }
+
+  /* Syarat rows — warna sama web */
+  .syarat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+  .syarat-row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 8px 10px; border-radius: 8px; border: 1px solid #ddd;
+    font-size: 12px; font-weight: 600;
+  }
+  .syarat-row .sr-val { font-size: 14px; font-weight: 800; min-width: 28px; text-align: right; }
+  .sr-tw { background: #e8f5e9; border-color: #a5d6a7; color: #2e7d32; }
+  .sr-tl { background: #fff8e1; border-color: #ffe082; color: #ef6c00; }
+  .sr-sakit { background: #f3e5f5; border-color: #ce93d8; color: #7b1fa2; }
+  .sr-izin { background: #e3f2fd; border-color: #90caf9; color: #1565c0; }
+  .sr-alpa { background: #ffebee; border-color: #ef9a9a; color: #c62828; }
+  .sr-bolos { background: #ffcdd2; border-color: #ef9a9a; color: #b71c1c; }
+  .sr-netral { background: #f5f7fa; border-color: #cfd8dc; color: #37474f; }
+
+  .syarat-pct {
+    margin-top: 12px; padding: 14px; border-radius: 12px;
+    background: linear-gradient(135deg, #e8eaf6, #e3f2fd);
+    border: 1px solid #9fa8da; text-align: center;
+  }
+  .syarat-pct .sp-label { font-size: 11px; color: #3949ab; font-weight: 700; letter-spacing: .3px; text-transform: uppercase; }
+  .syarat-pct .sp-num { font-size: 28px; font-weight: 900; margin: 4px 0; }
+  .syarat-pct .sp-sub { font-size: 11px; color: #546e7a; }
+  .nilai-merah { color: #c62828 !important; }
+  .nilai-oranye { color: #ef6c00 !important; }
+  .nilai-hijau { color: #2e7d32 !important; }
+  .nilai-biru { color: #0000E6 !important; }
+
+  .banner {
+    margin-top: 14px; padding: 12px 14px; border-radius: 10px;
+    font-weight: 800; text-align: center; font-size: 13px;
+  }
+  .banner.ok { background: #e8f5e9; color: #1b5e20; border: 1.5px solid #81c784; }
+  .banner.fail { background: #ffebee; color: #b71c1c; border: 1.5px solid #e57373; }
+  .banner.warn { background: #fff8e1; color: #e65100; border: 1.5px solid #ffb74d; }
+
+  /* Tabel nilai — header biru seperti web */
+  table.ns-print {
+    width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 8px;
+  }
+  table.ns-print thead th {
+    background: #0000E6 !important; color: #ffffff !important;
+    padding: 7px 5px; font-size: 10px; font-weight: 700;
+    text-align: center; border: none;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  table.ns-print thead th.ns-mapel { text-align: left; padding-left: 8px; }
+  table.ns-print tbody td {
+    padding: 5px 4px; border-bottom: 1px solid #eef2f6; text-align: center; color: #333;
+  }
+  table.ns-print tbody tr:nth-child(even) { background: #e3f2fd; }
+  table.ns-print tbody tr:nth-child(odd) { background: #fff; }
+  table.ns-print .ns-mapel { text-align: left !important; font-weight: 600; color: #1a237e; }
+  table.ns-print .ns-no { color: #666; font-size: 10px; width: 28px; }
+  table.ns-print .ns-nr { font-weight: 800; }
+  table.ns-print td.ns-score { font-weight: 700; }
+  table.ns-print td.nilai-merah { color: #c62828 !important; }
+  table.ns-print td.nilai-oranye { color: #ef6c00 !important; }
+  table.ns-print td.nilai-hijau { color: #2e7d32 !important; }
+  table.ns-print td.nilai-biru { color: #0000E6 !important; }
+
+  .legend { margin-top: 10px; font-size: 10px; color: #546e7a; }
+  .legend span { font-weight: 700; margin-right: 8px; }
+
   .sheet { page-break-after: always; padding-bottom: 18px; margin-bottom: 12px; }
   .sheet:last-child { page-break-after: auto; }
-  .print-toolbar { position: sticky; top: 0; z-index: 9; background: #f5f7fa; border: 1px solid #cfd8dc; padding: 8px 12px; margin: -8px -8px 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  .print-toolbar button { cursor: pointer; padding: 8px 14px; border-radius: 8px; border: 1px solid #1565c0; background: #1565c0; color: #fff; font-weight: 700; font-size: 13px; }
-  .print-toolbar button.secondary { background: #fff; color: #1565c0; }
+
+  .print-toolbar {
+    position: sticky; top: 0; z-index: 9; background: #f5f7fa;
+    border: 1px solid #cfd8dc; padding: 8px 12px; margin: -8px -8px 12px;
+    display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+    border-radius: 8px;
+  }
+  .print-toolbar button {
+    cursor: pointer; padding: 8px 14px; border-radius: 8px;
+    border: 1px solid #0000E6; background: #0000E6; color: #fff;
+    font-weight: 700; font-size: 13px;
+  }
+  .print-toolbar button.secondary { background: #fff; color: #0000E6; }
   .print-toolbar span { font-size: 11px; color: #546e7a; }
+
   @media print {
     body { margin: 8mm; }
     .print-toolbar { display: none !important; }
     .sheet { page-break-after: always; }
     .sheet:last-child { page-break-after: auto; }
+    /* pastikan warna ikut ke PDF */
+    * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
   }
 </style>
 </head><body>
@@ -13866,28 +13940,42 @@ function buildSyaratPrintHtml(payload) {
   const ok = !!st.memenuhi;
   const bannerCls = ok ? 'ok' : 'fail';
   const bannerTxt = ok
-    ? ('MEMENUHI syarat ' + jenis + ' (' + (st.persen ?? 0) + '% ≥ ' + (st.batas ?? 80) + '%)')
-    : ('BELUM MEMENUHI syarat ' + jenis + ' (' + (st.persen ?? 0) + '% < ' + (st.batas ?? 80) + '%)');
+    ? ('↑ MEMENUHI SYARAT ' + jenis.toUpperCase() + ' (' + (st.persen ?? 0) + '% ≥ ' + (st.batas ?? 80) + '%)')
+    : ('↓ BELUM MEMENUHI SYARAT ' + jenis.toUpperCase() + ' (' + (st.persen ?? 0) + '% < ' + (st.batas ?? 80) + '%)');
+  const persen = Number(st.persen);
+  let persenCls = '';
+  if (Number.isFinite(persen)) {
+    if (typeof nsNilaiClass === 'function') persenCls = nsNilaiClass(persen) || '';
+    else if (persen < 70) persenCls = 'nilai-merah';
+    else if (persen < 80) persenCls = 'nilai-oranye';
+    else if (persen < 90) persenCls = 'nilai-hijau';
+    else persenCls = 'nilai-biru';
+  }
+  const row = (cls, label, val) =>
+    `<div class="syarat-row ${cls}"><span>${label}</span><span class="sr-val">${val ?? 0}</span></div>`;
   return `<div class="sheet">
     <h1>Cek Syarat ${escapeHtml(jenis)}</h1>
     <div class="sub">${escapeHtml(sekolah)} · ${escapeHtml(String(st.tgl_mulai || '') + ' s/d ' + String(st.tgl_akhir || ''))}</div>
     <div class="meta">
       <p><b>Nama</b>: ${escapeHtml(s.nama || '—')}</p>
-      <p><b>NISN</b>: ${escapeHtml(s.nisn || '—')} &nbsp; <b>Kelas</b>: ${escapeHtml(s.kelas || '—')}</p>
+      <p><b>NISN</b>: ${escapeHtml(s.nisn || '—')}</p>
+      <p><b>Kelas</b>: ${escapeHtml(s.kelas || '—')}</p>
     </div>
-    <table>
-      <tr><th>Uraian</th><th>Jumlah</th></tr>
-      <tr><td>Hari sesi berjalan</td><td>${st.hari_sesi_berjalan ?? 0}</td></tr>
-      <tr><td>Sesi efektif</td><td>${st.sesi_efektif ?? 0}</td></tr>
-      <tr><td>Tepat Waktu (TW)</td><td>${st.tw ?? 0}</td></tr>
-      <tr><td>Terlambat (TL)</td><td>${st.tl ?? 0}</td></tr>
-      <tr><td>Sakit</td><td>${st.sakit ?? 0}</td></tr>
-      <tr><td>Izin</td><td>${st.izin ?? 0}</td></tr>
-      <tr><td>Alpa</td><td>${st.alpa ?? 0}</td></tr>
-      <tr><td>Bolos</td><td>${st.bolos ?? 0}</td></tr>
-      <tr><td><b>Nilai hadir</b></td><td><b>${st.nilai_hadir ?? 0}</b></td></tr>
-      <tr><td><b>Persentase</b></td><td><b>${st.persen ?? 0}%</b> (batas ${st.batas ?? 80}%)</td></tr>
-    </table>
+    <div class="syarat-grid">
+      ${row('sr-netral', 'Hari sesi berjalan', st.hari_sesi_berjalan)}
+      ${row('sr-netral', 'Sesi efektif', st.sesi_efektif)}
+      ${row('sr-tw', 'Tepat Waktu (TW)', st.tw)}
+      ${row('sr-tl', 'Terlambat (TL)', st.tl)}
+      ${row('sr-sakit', 'Sakit', st.sakit)}
+      ${row('sr-izin', 'Izin', st.izin)}
+      ${row('sr-alpa', 'Alpa', st.alpa)}
+      ${row('sr-bolos', 'Bolos', st.bolos)}
+    </div>
+    <div class="syarat-pct">
+      <div class="sp-label">Persentase Kehadiran Akurat</div>
+      <div class="sp-num ${persenCls}">${Number.isFinite(persen) ? (Math.round(persen * 100) / 100) : (st.persen ?? 0)}%</div>
+      <div class="sp-sub">Nilai Hadir: ${st.nilai_hadir ?? 0} / ${st.sesi_efektif || 0} · Batas: ${st.batas ?? 80}% · TW=1 · TL=0.8</div>
+    </div>
     <div class="banner ${bannerCls}">${escapeHtml(bannerTxt)}</div>
   </div>`;
 }
@@ -13897,7 +13985,6 @@ function buildNilaiPrintHtml(payload) {
   const rows = payload?.rows || payload?.mapel || payload?.nilai || [];
   let cols = payload?.columns || [];
   if (!cols.length && rows.length) {
-    // deteksi kolom dari scores object
     const keys = new Set();
     rows.forEach(r => {
       const sc = r.scores || r.nilai || {};
@@ -13909,13 +13996,29 @@ function buildNilaiPrintHtml(payload) {
     if (!cols.length) cols = ['NRH', 'NR'];
   }
   if (!cols.length) cols = ['NRH', 'NR'];
-  // normalisasi: columns bisa {key,label} atau string
   const colKeys = cols.map(c => (typeof c === 'object' ? (c.key || c.nama || c.label || '') : String(c))).filter(Boolean);
   const colLabels = cols.map(c => (typeof c === 'object' ? (c.label || c.nama || c.key || '') : String(c))).filter(Boolean);
   const sekolah = (store.sekolah && store.sekolah.nama) || document.querySelector('.nama-sekolah')?.textContent || 'Sekolah';
   const aktif = (store.periode || []).find(p => String(p.status || '').toLowerCase() === 'aktif');
   const per = aktif ? `${aktif.tahun_ajaran || ''} · ${aktif.semester || ''}` : '';
-  const head = colLabels.map(c => `<th>${escapeHtml(c)}</th>`).join('');
+
+  function scoreCls(v) {
+    if (v == null || v === '' || v === '—') return '';
+    if (typeof nsNilaiClass === 'function') return nsNilaiClass(v) || '';
+    if (typeof nilaiScoreClass === 'function') return nilaiScoreClass(v) || '';
+    const n = Number(v);
+    if (!Number.isFinite(n)) return '';
+    if (n < 70) return 'nilai-merah';
+    if (n < 80) return 'nilai-oranye';
+    if (n < 90) return 'nilai-hijau';
+    return 'nilai-biru';
+  }
+
+  const head = colLabels.map(c => {
+    const isNr = String(c).toUpperCase() === 'NR';
+    return `<th class="ns-score${isNr ? ' ns-nr' : ''}">${escapeHtml(c)}</th>`;
+  }).join('');
+
   const body = rows.length
     ? rows.map((r, i) => {
         const sc = r.scores || r.nilai || {};
@@ -13923,24 +14026,47 @@ function buildNilaiPrintHtml(payload) {
           let v = sc[c];
           if (v == null && c === 'NR') v = r.nr;
           if (v == null && c === 'NRH') v = r.nrh;
-          return `<td style="text-align:center">${v == null || v === '' ? '—' : escapeHtml(String(v))}</td>`;
+          const disp = v == null || v === '' ? '—' : String(v);
+          const cls = scoreCls(v);
+          const isNr = String(c).toUpperCase() === 'NR';
+          return `<td class="ns-score ${cls}${isNr ? ' ns-nr' : ''}">${escapeHtml(disp)}</td>`;
         }).join('');
-        return `<tr><td style="text-align:center">${i + 1}</td><td>${escapeHtml(r.mapel_nama || r.mapel || r.nama_mapel || '')}</td>${cells}</tr>`;
+        return `<tr>
+          <td class="ns-no">${i + 1}</td>
+          <td class="ns-mapel">${escapeHtml(r.mapel_nama || r.mapel || r.nama_mapel || '')}</td>
+          ${cells}
+        </tr>`;
       }).join('')
     : `<tr><td colspan="${2 + colKeys.length}">Belum ada data nilai</td></tr>`;
+
   return `<div class="sheet">
     <h1>Laporan Nilai Siswa</h1>
     <div class="sub">${escapeHtml(sekolah)}${per ? ' · ' + escapeHtml(per) : ''}</div>
     <div class="meta">
       <p><b>Nama</b>: ${escapeHtml(s.nama || '—')}</p>
-      <p><b>NISN</b>: ${escapeHtml(s.nisn || '—')} &nbsp; <b>Kelas</b>: ${escapeHtml(s.kelas || '—')}</p>
+      <p><b>NISN</b>: ${escapeHtml(s.nisn || '—')}</p>
+      <p><b>Kelas</b>: ${escapeHtml(s.kelas || '—')}</p>
     </div>
-    <table>
-      <thead><tr><th style="width:36px">No</th><th>Mata Pelajaran</th>${head}</tr></thead>
+    <table class="ns-print">
+      <thead>
+        <tr>
+          <th class="ns-no">No</th>
+          <th class="ns-mapel">Mata Pelajaran</th>
+          ${head}
+        </tr>
+      </thead>
       <tbody>${body}</tbody>
     </table>
+    <div class="legend">
+      Warna nilai:
+      <span class="nilai-merah">&lt;70 merah</span>
+      <span class="nilai-oranye">&lt;80 oranye</span>
+      <span class="nilai-hijau">&lt;90 hijau</span>
+      <span class="nilai-biru">≥90 biru</span>
+    </div>
   </div>`;
 }
+
 
 async function printSyaratOne() {
   let payload = _lastSyaratPayload;
