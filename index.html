@@ -781,6 +781,44 @@
   #page-tugas-ujian.uj-anti-active #ujLembarWrap {
     user-select: none; -webkit-user-select: none;
   }
+  /* Timer mundur lembar ujian */
+  .uj-lembar-head {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+  .uj-lembar-title { flex: 1; min-width: 140px; font-weight: 700; font-size: 13px; color: #1a237e; }
+  .uj-timer {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 8px 14px; border-radius: 12px;
+    background: #e3f2fd; border: 1.5px solid #90caf9;
+    color: #0d47a1; font-weight: 800; font-size: 15px;
+    font-variant-numeric: tabular-nums; letter-spacing: .5px;
+    white-space: nowrap;
+  }
+  .uj-timer .uj-timer-ico { font-size: 16px; }
+  .uj-timer .uj-timer-label { font-size: 10px; font-weight: 700; color: #546e7a; text-transform: uppercase; letter-spacing: .4px; }
+  .uj-timer .uj-timer-val { font-size: 18px; font-weight: 900; min-width: 64px; text-align: center; }
+  .uj-timer.warn {
+    background: #fff8e1; border-color: #ffcc80; color: #e65100;
+  }
+  .uj-timer.warn .uj-timer-label { color: #ef6c00; }
+  .uj-timer.danger {
+    background: #ffebee; border-color: #ef9a9a; color: #b71c1c;
+    animation: ujTimerPulse 1s ease-in-out infinite;
+  }
+  .uj-timer.danger .uj-timer-label { color: #c62828; }
+  .uj-timer.ended {
+    background: #eceff1; border-color: #b0bec5; color: #546e7a;
+    animation: none;
+  }
+  .uj-timer.unlimited {
+    background: #f5f5f5; border-color: #e0e0e0; color: #757575;
+    font-size: 12px; font-weight: 600;
+  }
+  @keyframes ujTimerPulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.03); }
+  }
 
   .ujian-locked {
     text-align:center; padding:28px 16px; color:#78909c;
@@ -4612,6 +4650,13 @@
           <div class="uj-lembar-head">
             <button type="button" class="btn btn-outline btn-sm" id="btnUjKembali">← Kembali</button>
             <div class="uj-lembar-title" id="ujLembarTitle">—</div>
+            <div class="uj-timer" id="ujTimerBox" title="Sisa waktu ujian" style="display:none">
+              <span class="uj-timer-ico">⏱</span>
+              <div>
+                <div class="uj-timer-label">Sisa waktu</div>
+                <div class="uj-timer-val" id="ujTimerVal">--:--</div>
+              </div>
+            </div>
           </div>
           <div id="ujSoalList" class="uj-soal-list"></div>
           <div class="uj-lembar-foot" id="ujLembarFoot">
@@ -14953,6 +14998,165 @@ document.getElementById('izinQ')?.addEventListener('input', async () => {
 });
 
 let _ujState = { ruangId: null, bankId: null, soal: [], siswa: null, readonly: false };
+let _ujTimerInterval = null;
+let _ujTimerEndMs = null;
+let _ujTimerSubmitting = false;
+
+function ujFmtCountdown(sec) {
+  sec = Math.max(0, Math.floor(Number(sec) || 0));
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  const pad = (n) => String(n).padStart(2, '0');
+  if (h > 0) return h + ':' + pad(m) + ':' + pad(s);
+  return pad(m) + ':' + pad(s);
+}
+
+function ujTimerStop() {
+  if (_ujTimerInterval) {
+    try { clearInterval(_ujTimerInterval); } catch (_) {}
+    _ujTimerInterval = null;
+  }
+  _ujTimerEndMs = null;
+}
+
+function ujTimerRender(remainSec) {
+  const box = document.getElementById('ujTimerBox');
+  const val = document.getElementById('ujTimerVal');
+  if (!box || !val) return;
+  box.style.display = '';
+  box.classList.remove('warn', 'danger', 'ended', 'unlimited');
+  if (remainSec == null) {
+    box.classList.add('unlimited');
+    val.textContent = '∞';
+    const lab = box.querySelector('.uj-timer-label');
+    if (lab) lab.textContent = 'Tanpa batas';
+    return;
+  }
+  const lab = box.querySelector('.uj-timer-label');
+  if (lab) lab.textContent = 'Sisa waktu';
+  val.textContent = ujFmtCountdown(remainSec);
+  if (remainSec <= 0) {
+    box.classList.add('ended');
+    val.textContent = '00:00';
+  } else if (remainSec <= 60) {
+    box.classList.add('danger');
+  } else if (remainSec <= 300) {
+    box.classList.add('warn');
+  }
+}
+
+function ujTimerTick() {
+  if (_ujState?.readonly || _ujTimerSubmitting) return;
+  if (_ujTimerEndMs == null) return;
+  const remain = Math.ceil((_ujTimerEndMs - Date.now()) / 1000);
+  ujTimerRender(remain);
+  if (remain <= 0) {
+    ujTimerStop();
+    ujTimerRender(0);
+    // Auto-kumpulkan
+    ujTimerAutoSubmit();
+  }
+}
+
+async function ujTimerAutoSubmit() {
+  if (_ujTimerSubmitting || _ujState?.readonly || !_ujState?.ruangId) return;
+  _ujTimerSubmitting = true;
+  try {
+    toast('⏱ Waktu habis — jawaban dikumpulkan otomatis…', 'err');
+    try { ujAntiStop(); } catch (_) {}
+    const answers = collectUjAnswers();
+    const filled = typeof ujCountFilled === 'function' ? ujCountFilled(answers) : answers.filter(a => String(a.jawaban || '').trim()).length;
+    const filledAnswers = answers.filter((a) => String(a.jawaban || '').trim() !== '');
+    try { ujSaveDraftLocal(answers); } catch (_) {}
+    try {
+      if (typeof ujSimpanJawabanKeServer === 'function') {
+        await ujSimpanJawabanKeServer({ silent: true });
+      }
+    } catch (_) {
+      try {
+        await apiCall('simpan_jawaban_ujian', {
+          ruang_id: _ujState.ruangId,
+          bank_soal_id: _ujState.bankId || undefined,
+          answers: filledAnswers.length ? filledAnswers : answers,
+        });
+      } catch (__) {}
+    }
+    try {
+      await apiCall('selesai_ujian', {
+        ruang_id: _ujState.ruangId,
+        bank_soal_id: _ujState.bankId || undefined,
+        answers: filledAnswers.length ? filledAnswers : answers,
+        jml_terisi: filled,
+        final: true,
+        submit: true,
+        auto: true,
+        reason: 'waktu_habis',
+      }, { timeoutMs: 90000, retries: 3 });
+    } catch (e) {
+      console.warn('auto selesai', e);
+      toast('Waktu habis. Gagal kirim otomatis: ' + errToText(e) + ' — coba tekan Kumpulkan.', 'err');
+      _ujTimerSubmitting = false;
+      return;
+    }
+    try { ujClearDraftLocal(_ujState.ruangId); } catch (_) {}
+    try { if (_ujHeartbeat) { clearInterval(_ujHeartbeat); _ujHeartbeat = null; } } catch (_) {}
+    _ujState.readonly = true;
+    _ujState.status = 'Selesai';
+    const foot = document.getElementById('ujLembarFoot');
+    if (foot) foot.style.display = 'none';
+    try {
+      const map = {};
+      answers.forEach((a) => { map[String(a.item_id)] = a.jawaban; });
+      _ujState.soal = (_ujState.soal || []).map((s) => ({
+        ...s,
+        jawaban: map[String(s.id)] != null ? map[String(s.id)] : s.jawaban,
+      }));
+      renderUjSoalList(_ujState.soal, true);
+    } catch (_) {}
+    toast('✓ Waktu habis — ujian dikumpulkan' + (filled ? ' (' + filled + ' jawaban)' : ''), 'ok');
+  } finally {
+    _ujTimerSubmitting = false;
+  }
+}
+
+/** Mulai timer dari waktu_selesai paket dan/atau sisa_detik sesi */
+function ujTimerStart(opts) {
+  ujTimerStop();
+  const box = document.getElementById('ujTimerBox');
+  if (_ujState?.readonly) {
+    if (box) box.style.display = 'none';
+    return;
+  }
+  const waktuSelesai = opts?.waktu_selesai || opts?.bank?.waktu_selesai || null;
+  let sisaDetik = opts?.sisa_detik;
+  if (sisaDetik == null && opts?.ruang) sisaDetik = opts.ruang.sisa_detik;
+
+  let endMs = null;
+  if (sisaDetik != null && Number(sisaDetik) > 0) {
+    endMs = Date.now() + Number(sisaDetik) * 1000;
+  }
+  if (waktuSelesai) {
+    const ws = new Date(waktuSelesai).getTime();
+    if (!isNaN(ws) && ws > Date.now()) {
+      endMs = endMs == null ? ws : Math.min(endMs, ws);
+    } else if (!isNaN(ws) && ws <= Date.now()) {
+      // sudah lewat
+      endMs = Date.now();
+    }
+  }
+
+  if (endMs == null) {
+    // Tanpa batas: tetap tampilkan info
+    ujTimerRender(null);
+    return;
+  }
+
+  _ujTimerEndMs = endMs;
+  ujTimerTick();
+  _ujTimerInterval = setInterval(ujTimerTick, 1000);
+}
+
 
 function ujSetSiswaHeader(siswa) {
   const namaEl = document.getElementById('ujNama');
@@ -15984,6 +16188,21 @@ async function ujOpenLembar(bankId, opts = {}) {
     }
 
     renderUjSoalList(_ujState.soal, readonly);
+    // Timer mundur
+    try {
+      if (readonly) {
+        ujTimerStop();
+        const tb = document.getElementById('ujTimerBox');
+        if (tb) tb.style.display = 'none';
+      } else {
+        ujTimerStart({
+          bank: bankMeta,
+          ruang: ruang,
+          waktu_selesai: bankMeta.waktu_selesai || d.bank?.waktu_selesai,
+          sisa_detik: ruang?.sisa_detik,
+        });
+      }
+    } catch (eT) { console.warn('ujTimerStart', eT); }
     // Kunci ekstra di DOM
     if (readonly) {
       try {
@@ -16042,6 +16261,7 @@ async function initTugasUjianPage() {
   if (open) open.style.display = '';
 
   // Reset ke daftar
+  try { ujTimerStop(); } catch (_) {}
   document.getElementById('ujListWrap').style.display = '';
   document.getElementById('ujLembarWrap').style.display = 'none';
   _ujState = { ruangId: null, bankId: null, soal: [], siswa: null, readonly: false };
@@ -16122,6 +16342,7 @@ document.getElementById('ujSoalList')?.addEventListener('click', async (e) => {
 });
 
 document.getElementById('btnUjKembali')?.addEventListener('click', async () => {
+  try { ujTimerStop(); } catch (_) {}
   // Simpan dulu agar jawaban tidak hilang jika siswa tekan kembali
   try {
     if (_ujState?.ruangId && !_ujState.readonly) {
@@ -16282,6 +16503,7 @@ document.getElementById('btnUjSelesai')?.addEventListener('click', async () => {
     }
 
     try { ujClearDraftLocal(_ujState.ruangId); } catch (_) {}
+    try { ujTimerStop(); } catch (_) {}
 
     const serverMsg = String((res && (res.message || res.msg)) || '');
     if (filled > 0) {
