@@ -20776,7 +20776,7 @@ function normalizeJenisSoal(jenis) {
  * Format: Skor: 2 | Poin: 2 | Bobot: 2 | (2 poin) | [2] setelah nomor | ... 5 poin
  */
 function extractSkorFromSoalText(raw) {
-  const t = String(raw || '');
+  const t = String(raw || '').replace(/&nbsp;/gi, ' ');
   if (!t.trim()) return null;
   const tryNum = (s) => {
     if (s == null || s === '') return null;
@@ -20785,7 +20785,8 @@ function extractSkorFromSoalText(raw) {
     if (n > 100) return 100;
     return Math.round(n * 100) / 100;
   };
-  let m = t.match(/(?:^|\n)\s*(?:SKOR|BOBOT|POIN|POINT|NILAI|SCORE)\s*[:=]\s*([0-9]+(?:[.,][0-9]+)?)\s*(?:\n|$)/i);
+  // "Poin : 2" / "Skor:2" di mana saja (bukan hanya awal baris)
+  let m = t.match(/(?:SKOR|BOBOT|POIN|POINT|NILAI|SCORE)\s*[:=]\s*([0-9]+(?:[.,][0-9]+)?)/i);
   if (m) { const n = tryNum(m[1]); if (n != null) return n; }
   m = t.match(/[\(\[]\s*(?:skor|bobot|poin|point|score)?\s*[:=]?\s*([0-9]+(?:[.,][0-9]+)?)\s*(?:poin|point|skor|bobot|score)?\s*[\)\]]/i);
   if (m) { const n = tryNum(m[1]); if (n != null) return n; }
@@ -21165,48 +21166,198 @@ function parseBankSoalImportHtml(htmlContent, plainText) {
  */
 
 
-/** Pastikan isian/esai tidak tertandai PG: kunci non-huruf atau tanpa opsi bermakna */
+/** Pastikan klasifikasi import: kunci huruf → PG/checkbox; Poin/Skor → skor; opsi gambar tetap PG */
 function reclassifyImportedSoal(items) {
   return (items || []).map((it) => {
     const row = Object.assign({}, it);
+
+    // Skor dari Poin/Skor di kunci atau pertanyaan
+    try {
+      const blob = String(row.kunci || '') + '\n' + String(row.pertanyaan || '').replace(/<[^>]+>/g, ' ');
+      const sc = extractSkorFromSoalText(blob);
+      if (sc != null) row.skor = sc;
+    } catch (_) {}
+
     let kunci = String(row.kunci || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ').trim();
+    // Bersihkan "Poin : 2" dari kunci
+    try {
+      kunci = stripSkorMarkersFromText(kunci).replace(/(?:SKOR|POIN|BOBOT)\s*[:=]\s*[0-9]+(?:[.,][0-9]+)?/gi, '').trim();
+    } catch (_) {}
+
     if (!kunci) {
       const plainQ = String(row.pertanyaan || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ');
       const km = plainQ.match(/\bKunci\s*[:.]\s*([^\n<]+)/i);
       if (km) {
         kunci = km[1].trim();
+        try { kunci = stripSkorMarkersFromText(kunci); } catch (_) {}
         row.kunci = kunci;
         row.pertanyaan = String(row.pertanyaan || '')
           .replace(/<(?:p|div|li)[^>]*>\s*Kunci\s*[:.][\s\S]*$/i, '')
           .replace(/Kunci\s*[:.]\s*[^<]*/gi, '')
+          .replace(/(?:Poin|Skor|Bobot)\s*[:.]\s*[0-9]+(?:[.,][0-9]+)?/gi, '')
           .trim();
       }
     }
-    const opsi = Array.isArray(row.opsi) ? row.opsi : [];
+
+    // Strip Poin dari pertanyaan
+    try {
+      row.pertanyaan = stripSkorMarkersFromText(String(row.pertanyaan || ''))
+        .replace(/(?:Poin|Skor|Bobot)\s*[:.]\s*[0-9]+(?:[.,][0-9]+)?/gi, '')
+        .replace(/\bKunci\s*[:.]\s*[A-Ea-e](?:\s*[,;]\s*[A-Ea-e])*/gi, '');
+    } catch (_) {}
+
+    // Ekstrak opsi dari HTML pertanyaan jika kosong
+    let opsi = Array.isArray(row.opsi) ? row.opsi.slice() : [];
+    if (opsi.length < 2 && typeof extractOpsiFromHtmlBlock === 'function') {
+      try {
+        const fromQ = extractOpsiFromHtmlBlock(row.pertanyaan || '');
+        if (fromQ.length >= 2) {
+          opsi = fromQ.map((o) => ({ label: o.label, text: o.html || '' }));
+          row.opsi = opsi;
+          row.pertanyaan = stripOpsiAndKunciFromHtml(row.pertanyaan || '');
+        }
+      } catch (_) {}
+    }
+
     const meaningful = opsi.filter((o) => {
       const t = typeof o === 'object' ? String(o.text || '') : String(o || '');
       const plain = t.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/^[A-Ea-e][\.\)]\s*/, '').trim();
-      return plain.length > 0 || /<img|<table/i.test(t);
+      return plain.length > 0 || /<img|<table|MATH|\\|\$/i.test(t);
     });
-    const letterKunci = !!kunci && /^[A-Ea-e]([,;\s]+[A-Ea-e])*$/.test(kunci);
-    const textKunci = !!kunci && !letterKunci;
-    const plainQ = String(row.pertanyaan || '').replace(/<[^>]+>/g, ' ');
-    const looksUraian = /jelaskan|uraikan|mengapa|bagaimana|sebutkan|deskripsikan|analisislah/i.test(plainQ);
 
-    if (textKunci || meaningful.length < 2) {
-      if (letterKunci && meaningful.length < 2) {
-        row.jenis_soal = 'Pilihan Ganda';
-        row.jenis = 'Pilihan Ganda';
-      } else if (!letterKunci) {
-        row.jenis_soal = looksUraian ? 'Uraian' : 'Isian Singkat';
-        row.jenis = row.jenis_soal;
-        row.opsi = [];
+    // Ambil huruf kunci (abaikan sisa teks)
+    const letters = (kunci.toUpperCase().match(/\b[A-E]\b/g) || []);
+    let letterKunci = letters.length > 0 && (
+      /^[A-Ea-e]([,;\s\-]+[A-Ea-e])*$/.test(kunci.replace(/\s+/g, ''))
+      || (letters.length === 1 && kunci.replace(/\s+/g, '').length <= 3)
+    );
+    // Kunci checkbox nomor: 1, 3 atau 1, 2, 4
+    const numCheck = /^\d+(\s*[,;]\s*\d+)+$/.test(kunci);
+    // Menjodohkan: 31-C, 32-A
+    const isMatchKey = /\d+\s*[-–:]\s*[A-Ea-e]/i.test(kunci);
+
+    if (isMatchKey) {
+      row.jenis_soal = 'Menjodohkan';
+      row.jenis = 'Menjodohkan';
+      row.kunci = kunci;
+    } else if (numCheck) {
+      row.jenis_soal = 'Checkbox';
+      row.jenis = 'Checkbox';
+      row.kunci = kunci;
+    } else if (letterKunci && letters.length >= 2) {
+      row.jenis_soal = 'Checkbox';
+      row.jenis = 'Checkbox';
+      row.kunci = [...new Set(letters)].join(',');
+    } else if (letterKunci || letters.length === 1) {
+      // PG: kunci huruf — opsi boleh hanya gambar
+      row.jenis_soal = 'Pilihan Ganda';
+      row.jenis = 'Pilihan Ganda';
+      row.kunci = letters[0] || kunci.toUpperCase().charAt(0);
+      if (!row.opsi || row.opsi.length < 2) {
+        // pastikan minimal slot A–D agar form bisa diisi
+        row.opsi = opsi.length >= 2 ? opsi : [
+          { label: 'A', text: '' }, { label: 'B', text: '' },
+          { label: 'C', text: '' }, { label: 'D', text: '' },
+        ];
+      }
+    } else if (meaningful.length < 2) {
+      const plainQ = String(row.pertanyaan || '').replace(/<[^>]+>/g, ' ');
+      const looksUraian = /jelaskan|uraikan|mengapa|bagaimana|sebutkan|deskripsikan|analisislah|tentukan|hitunglah|sederhanakan/i.test(plainQ);
+      row.jenis_soal = looksUraian ? 'Uraian' : 'Isian Singkat';
+      row.jenis = row.jenis_soal;
+      if (row.jenis_soal === 'Isian Singkat' || row.jenis_soal === 'Uraian') {
+        // biarkan opsi kosong untuk isian
       }
     }
+
     if (row.jenis && !row.jenis_soal) row.jenis_soal = row.jenis;
     if (row.jenis_soal && !row.jenis) row.jenis = row.jenis_soal;
+    if (row.skor == null || !(Number(row.skor) > 0)) row.skor = 1;
+    row.kunci = kunci || row.kunci || '';
     return row;
   });
+}
+
+
+/** Ekstrak opsi A–E dari satu blok HTML (satu paragraf Word berisi A. B. C. D.) */
+function extractOpsiFromHtmlBlock(html) {
+  const h = String(html || '');
+  if (!h.trim()) return [];
+  // Cari posisi label A. B. C. D. E. di teks/HTML
+  const re = /(?:^|[\s>])([A-Ea-e])\s*[\.\)\:]\s*/g;
+  const plain = h.replace(/<[^>]+>/g, '\n');
+  const positions = [];
+  let m;
+  const rePlain = /(?:^|[\s\n])([A-Ea-e])\s*[\.\)\:]\s*/g;
+  while ((m = rePlain.exec(plain))) {
+    positions.push({ label: m[1].toUpperCase(), at: m.index + m[0].length - (m[0].match(/[A-Ea-e]/)?.length || 1) });
+  }
+  // Fallback: cari di HTML string
+  if (positions.length < 2) {
+    const reH = /(>[^<]*?)([A-Ea-e])\s*[\.\)\:]\s*/g;
+    positions.length = 0;
+    while ((m = reH.exec(h))) {
+      positions.push({ label: m[2].toUpperCase(), htmlIndex: m.index });
+    }
+  }
+  if (positions.length < 2) {
+    // Hanya gambar berurutan setelah soal? tidak bisa label
+    return [];
+  }
+  // Ambil slice HTML berdasarkan label di plain text → map ke HTML sulit; pakai split HTML
+  const parts = [];
+  const splitRe = /(?:<p[^>]*>\s*)?([A-Ea-e])\s*[\.\)\:]\s*/gi;
+  let lastLabel = null;
+  let lastIdx = 0;
+  const found = [];
+  let mm;
+  const scan = String(h);
+  const re2 = /([A-Ea-e])\s*[\.\)\:](?:\s|&nbsp;)*/gi;
+  while ((mm = re2.exec(scan))) {
+    // abaikan jika di dalam kata
+    const before = scan.slice(Math.max(0, mm.index - 1), mm.index);
+    if (before && /[A-Za-z0-9]/.test(before)) continue;
+    found.push({ label: mm[1].toUpperCase(), index: mm.index, end: mm.index + mm[0].length });
+  }
+  // unique sequential A,B,C...
+  const ordered = [];
+  const seen = new Set();
+  for (const f of found) {
+    if (seen.has(f.label)) continue;
+    if (!'ABCDE'.includes(f.label)) continue;
+    seen.add(f.label);
+    ordered.push(f);
+  }
+  if (ordered.length < 2) return [];
+  const out = [];
+  for (let i = 0; i < ordered.length; i++) {
+    const start = ordered[i].end;
+    let end = i + 1 < ordered.length ? ordered[i + 1].index : scan.length;
+    // potong sebelum Kunci/Poin
+    const slice = scan.slice(start, end);
+    const cut = slice.search(/Kunci\s*[:.]|Poin\s*[:.]|Skor\s*[:.]/i);
+    let htmlOpt = cut >= 0 ? slice.slice(0, cut) : slice;
+    htmlOpt = htmlOpt.replace(/<\/?p[^>]*>/gi, ' ').trim();
+    out.push({ label: ordered[i].label, html: htmlOpt });
+  }
+  return out;
+}
+
+function stripOpsiAndKunciFromHtml(html) {
+  let h = String(html || '');
+  // potong dari opsi A. pertama sampai akhir (opsional)
+  const m = h.match(/([A-Ea-e])\s*[\.\)\:]/);
+  if (m && m.index != null && m.index > 10) {
+    // pastikan ini opsi bukan bagian rumus
+    const before = h.slice(0, m.index);
+    if (/adalah|berikut|adalah\s*\.{0,3}|…|\.\.\./i.test(before.replace(/<[^>]+>/g, ' '))
+        || before.replace(/<[^>]+>/g, ' ').trim().length > 20) {
+      h = before;
+    }
+  }
+  h = h.replace(/Kunci\s*[:.][\s\S]*$/i, '');
+  h = h.replace(/(?:Poin|Skor|Bobot)\s*[:.][\s\S]*$/i, '');
+  return h.trim();
 }
 
 function parseSoalFromWordHtml(html) {
@@ -21305,11 +21456,20 @@ function parseSoalFromWordHtml(html) {
       const isCheck = kunciIsLetterOnly && kunciLetters.length >= 2;
       const looksUraian = /uraian|jelaskan|uraikan|mengapa|bagaimana|sebutkan|deskripsikan|analisislah/i.test(plain);
 
+      // Skor dari kunci/pertanyaan (Poin : 2 sering ikut ke kunci)
+      const scFlush = extractSkorFromSoalText(
+        blockText(cur.pertanyaan || '') + '\n' + kunciStr + '\n' + plain
+      );
+      if (scFlush != null) cur.skor = scFlush;
+      if (cur.kunci) cur.kunci = stripSkorMarkersFromText(String(cur.kunci));
+
+      // Kunci huruf saja → selalu PG/checkbox (meski opsi gambar tanpa teks)
       if (isBS) cur.jenis = 'Benar / Salah';
-      else if (isMatch) cur.jenis = 'Menjodohkan';
+      else if (isMatch || /\d+\s*[-–:]\s*[A-E]/i.test(kunciStr)) cur.jenis = 'Menjodohkan';
       else if (isCheck) cur.jenis = 'Checkbox';
-      else if (kunciIsTextAnswer || (!hasOpts && !hadOptMarkers)) {
-        // Contoh: Kunci: 135 / tanpa baris A.B.C.D.
+      else if (kunciIsLetterOnly && kunciLetters.length === 1) cur.jenis = 'Pilihan Ganda';
+      else if (kunciIsLetterOnly && kunciLetters.length >= 2) cur.jenis = 'Checkbox';
+      else if (kunciIsTextAnswer || (!hasOpts && !hadOptMarkers && !kunciIsLetterOnly)) {
         cur.jenis = looksUraian ? 'Uraian' : 'Isian Singkat';
       } else cur.jenis = jenisDefault;
 
@@ -21325,11 +21485,25 @@ function parseSoalFromWordHtml(html) {
       }
 
       const opsi = [];
-      // Isian/uraian: tanpa opsi. PG: simpan opsi (termasuk yang kosong jika ada penanda A–D)
+      // Jika opsi belum terisi, coba ekstrak dari HTML pertanyaan (Word sering satu paragraf)
+      if (!hadOptMarkers) {
+        try {
+          const fromQ = extractOpsiFromHtmlBlock(cur.pertanyaan || '');
+          if (fromQ && fromQ.length >= 2) {
+            fromQ.forEach((o) => {
+              const L = String(o.label || '').toLowerCase();
+              if ('abcde'.includes(L) && o.html) cur['opsi_' + L] = o.html;
+            });
+            // potong opsi dari pertanyaan
+            cur.pertanyaan = stripOpsiAndKunciFromHtml(cur.pertanyaan || '');
+          }
+        } catch (_) {}
+      }
+      const hadAny = !!(cur.opsi_a || cur.opsi_b || cur.opsi_c || cur.opsi_d || cur.opsi_e);
       if (cur.jenis === 'Pilihan Ganda' || cur.jenis === 'Checkbox' || cur.jenis === 'Benar / Salah' || cur.jenis === 'Menjodohkan') {
         ['a', 'b', 'c', 'd', 'e'].forEach(L => {
           let htmlOpt = cur['opsi_' + L];
-          if (!htmlOpt && !hadOptMarkers) return;
+          if (!htmlOpt && !hadAny && !hadOptMarkers) return;
           if (!htmlOpt) return;
           htmlOpt = String(htmlOpt)
             .replace(/<p>\s*<\/p>/gi, '')
@@ -21441,6 +21615,11 @@ function parseSoalFromWordHtml(html) {
     // Semua blok setelah "Kunci:" sampai soal berikutnya → kunci (bukan pertanyaan)
     if (inKunci) {
       pendingOptLetter = null;
+      if (/^(?:SKOR|BOBOT|POIN|POINT|NILAI|SCORE)\s*[:=]/i.test(t) || /(?:SKOR|POIN|BOBOT)\s*[:=]\s*[0-9]/i.test(t)) {
+        const sc = extractSkorFromSoalText(t) || extractSkorFromSoalText(blockText(block));
+        if (sc != null) cur.skor = sc;
+        continue;
+      }
       // Pertahankan marker MATH + teks; jangan buang rumus
       let piece = '';
       if (/⟦MATH:|\[\[MATH:|\\\(|\\\[|\$\$/i.test(block)) {
@@ -21495,8 +21674,43 @@ function parseSoalFromWordHtml(html) {
       .replace(/<(?:p|div)[^>]*>\s*Jadi[\s\S]*?adalah[\s\S]*?<\/(?:p|div)>/gi, '')
       .replace(/\bJadi[,\s][\s\S]{0,200}?adalah\s+[^\n<]+/gi, '')
       .trim();
-    // Normalisasi kunci: prioritaskan jawaban akhir setelah "adalah"
+    // Ambil skor dari sisa teks (Poin : 2) di pertanyaan/kunci
+    const scQ = extractSkorFromSoalText(blockText(s.pertanyaan) + '\n' + String(s.kunci || ''));
+    if (scQ != null) s.skor = scQ;
+    s.pertanyaan = stripSkorMarkersFromText(s.pertanyaan);
+    s.kunci = stripSkorMarkersFromText(String(s.kunci || ''));
+    // Jika kunci masih menyatu di pertanyaan: "Kunci: B"
+    if (!String(s.kunci || '').trim()) {
+      const pk = blockText(s.pertanyaan).match(/\bKunci\s*[:.]\s*([A-Ea-e](?:\s*[,;]\s*[A-Ea-e])*|[^\n]{1,80})\s*$/i)
+        || String(s.pertanyaan || '').match(/\bKunci\s*[:.]\s*([^<\n]{1,120})/i);
+      if (pk) {
+        s.kunci = String(pk[1] || '').trim();
+        s.pertanyaan = stripKunci(s.pertanyaan);
+      }
+    }
+    // Normalisasi kunci
     s.kunci = normalizeKunciFromSolution(s.kunci);
+    // Kunci huruf A–E → pastikan jenis PG/checkbox (bukan isian)
+    const kClean = String(s.kunci || '').trim();
+    const letters = kClean.toUpperCase().match(/\b[A-E]\b/g) || [];
+    const letterOnly = !!kClean && /^[A-Ea-e]([,;\s\-]+[A-Ea-e])*$/.test(kClean.replace(/\s+/g, ''));
+    if (letterOnly || (letters.length === 1 && kClean.length <= 3)) {
+      if (letters.length >= 2) {
+        s.jenis_soal = 'Checkbox';
+        s.kunci = [...new Set(letters)].join(',');
+      } else {
+        s.jenis_soal = 'Pilihan Ganda';
+        s.kunci = letters[0] || kClean.toUpperCase().charAt(0);
+      }
+    }
+    // Kunci format menjodohkan: 31-C, 32-A
+    if (/\d+\s*[-–:]\s*[A-Ea-e]/i.test(kClean)) {
+      s.jenis_soal = 'Menjodohkan';
+    }
+    // Kunci "1, 3" / "1, 2, 4" untuk checkbox nomor
+    if (/^\d+(\s*[,;]\s*\d+)+$/.test(kClean)) {
+      s.jenis_soal = 'Checkbox';
+    }
   });
 
   return soals;
