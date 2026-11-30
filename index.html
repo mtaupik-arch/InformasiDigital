@@ -5386,11 +5386,13 @@ async function apiCall(action, payload = {}, opts = {}) {
   const body = { action, ...payload, token: session?.token || null };
   const act = String(action || '');
   // Ujian / absensi massal: timeout lebih longgar + retry
-  const isHeavy = /ujian|jawaban|lembar|mulai_ujian|selesai_ujian|simpan_jawaban|list_ujian|bootstrap|list_absen|bank_soal/i.test(act);
+  const isHeavy = /ujian|jawaban|lembar|mulai_ujian|selesai_ujian|simpan_jawaban|list_ujian|bootstrap|list_absen|bank_soal|login/i.test(act);
+  const isUjianWrite = /simpan_jawaban|selesai_ujian|mulai_ujian|get_lembar|lapor_anti/i.test(act);
   const timeoutMs = opts.timeoutMs != null ? Number(opts.timeoutMs)
-    : (isHeavy ? 60000 : 20000);
-  const maxTry = opts.retries != null ? Number(opts.retries) : (isHeavy ? 4 : 2);
-  const skipQueue = opts.skipQueue === true;
+    : (isUjianWrite ? 90000 : (isHeavy ? 60000 : 25000));
+  const maxTry = opts.retries != null ? Number(opts.retries) : (isUjianWrite ? 5 : (isHeavy ? 4 : 2));
+  // Tulisan ujian tidak mengantri di belakang bootstrap (cegah timeout massal)
+  const skipQueue = opts.skipQueue === true || isUjianWrite;
   let lastErr = null;
   let res = null;
   let data = null;
@@ -5466,14 +5468,14 @@ async function apiCall(action, payload = {}, opts = {}) {
 
   if (!res.ok || data.status === 'error') {
     const msg = String(data?.message || data?.error || '');
-    // Jangan logout otomatis untuk penolakan bisnis ujian/absen
-    const businessDeny = /ujian|jawaban|attempt|izin|sudah|belum|paket|kelas|ditutup|selesai|kunci|waktu|libur|scan ditolak|duplikat/i.test(msg);
-    if ((res.status === 401 || res.status === 403) && !businessDeny) {
+    // JANGAN logout otomatis karena lag/403 bisnis. Hanya 401 + pesan auth eksplisit,
+    // dan jangan saat siswa sedang di lembar ujian (cegah "keluar otomatis").
+    const authMsg = /token|belum login|sesi tidak valid|session expired|unauthorized|jwt/i.test(msg);
+    const onUjian = !!(typeof _ujState !== 'undefined' && _ujState && _ujState.ruangId && !_ujState.readonly);
+    if (res.status === 401 && authMsg && !onUjian) {
       try {
-        if (res.status === 401 || /token|belum login|sesi tidak valid|session|unauthorized/i.test(msg)) {
-          clearSession();
-          try { renderUserUI(null); } catch (_) {}
-        }
+        clearSession();
+        try { renderUserUI(null); } catch (_) {}
       } catch (_) {}
     }
     throw new Error(formatApiErrMsg(data, res.status));
@@ -5562,8 +5564,23 @@ function getSession() {
     const raw = localStorage.getItem(SESSION_KEY);
     if (!raw) return null;
     const s = JSON.parse(raw);
-    if (s.expires_at && s.expires_at * 1000 < Date.now()) {
-      clearSession();
+    if (!s || !s.token) return null;
+    // Jangan hapus sesi saat kadaluarsa ringan — hindari "keluar otomatis" saat ujian
+    // Perpanjang otomatis jika masih aktif di perangkat (max 12 jam dari last_touch)
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (!s.last_touch) s.last_touch = nowSec;
+    // sentuh sesi setiap baca (throttle 60s)
+    if (nowSec - (s.last_touch || 0) >= 60) {
+      s.last_touch = nowSec;
+      // perpanjang expires_at minimal 4 jam ke depan saat aktivitas
+      const minExp = nowSec + 4 * 3600;
+      if (!s.expires_at || Number(s.expires_at) < minExp) {
+        s.expires_at = Math.max(Number(s.expires_at) || 0, minExp);
+      }
+      try { localStorage.setItem(SESSION_KEY, JSON.stringify(s)); } catch (_) {}
+    }
+    // Hanya anggap mati jika sudah > 24 jam sejak last_touch
+    if (s.last_touch && (nowSec - Number(s.last_touch)) > 24 * 3600) {
       return null;
     }
     return s;
@@ -5571,21 +5588,28 @@ function getSession() {
 }
 
 function saveSession(data) {
-  localStorage.setItem(SESSION_KEY, JSON.stringify(data));
+  try {
+    const s = Object.assign({}, data || {});
+    const nowSec = Math.floor(Date.now() / 1000);
+    s.last_touch = nowSec;
+    // Minimal 8 jam untuk siswa, 4 jam lainnya
+    const minHrs = s.role === 'siswa' ? 8 : 4;
+    const minExp = nowSec + minHrs * 3600;
+    if (!s.expires_at || Number(s.expires_at) < minExp) s.expires_at = minExp;
+    localStorage.setItem(SESSION_KEY, JSON.stringify(s));
+  } catch (_) {
+    try { localStorage.setItem(SESSION_KEY, JSON.stringify(data)); } catch (__) {}
+  }
 }
 
 function clearSession() {
-  localStorage.removeItem(SESSION_KEY);
+  try { localStorage.removeItem(SESSION_KEY); } catch (_) {}
 }
 
 /** Session lokal HANYA untuk UI. Otorisasi sejati ada di Edge Function. */
 function requireSession(minRole) {
   const s = getSession();
   if (!s || !s.token) return null;
-  if (s.expires_at && s.expires_at * 1000 < Date.now()) {
-    clearSession();
-    return null;
-  }
   if (minRole === 'admin' && s.role !== 'admin') return null;
   if (minRole === 'guru' && s.role !== 'admin' && s.role !== 'guru') return null;
   return s;
@@ -6025,27 +6049,64 @@ async function doLogin() {
   btnDoLogin.textContent = 'Memverifikasi…';
 
   try {
-    // Panggil Edge Function
-    const res = await fetch(LOGIN_FN_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer ' + SUPABASE_ANON_KEY,
-        'apikey': SUPABASE_ANON_KEY,
-      },
-      body: JSON.stringify({ identifier: id }),
-    });
-
+    // Login dengan retry — server sering sibuk saat banyak siswa re-login
+    let res = null;
     let data = {};
-    try { data = await res.json(); } catch (_) {
-      showLoginError('Server tidak mengembalikan JSON. Cek Edge Function login sudah deploy?');
-      return;
+    let lastLoginErr = null;
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      try {
+        btnDoLogin.textContent = attempt === 1 ? 'Memverifikasi…' : ('Mencoba lagi (' + attempt + '/5)…');
+        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(() => ctrl.abort(), 45000) : null;
+        try {
+          res = await fetch(LOGIN_FN_URL, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer ' + SUPABASE_ANON_KEY,
+              'apikey': SUPABASE_ANON_KEY,
+            },
+            body: JSON.stringify({ identifier: id }),
+            signal: ctrl ? ctrl.signal : undefined,
+          });
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
+        try { data = await res.json(); } catch (_) {
+          data = {};
+          if (attempt < 5) {
+            await new Promise((r) => setTimeout(r, 600 * attempt * attempt));
+            continue;
+          }
+          showLoginError('Server tidak mengembalikan JSON. Coba beberapa detik lagi.');
+          return;
+        }
+        // Overload / 5xx → retry
+        if ((res.status === 429 || res.status === 502 || res.status === 503 || res.status === 504 || res.status >= 500) && attempt < 5) {
+          await new Promise((r) => setTimeout(r, 800 * attempt * attempt));
+          continue;
+        }
+        break;
+      } catch (netErr) {
+        lastLoginErr = netErr;
+        if (attempt < 5) {
+          await new Promise((r) => setTimeout(r, 800 * attempt * attempt));
+          continue;
+        }
+        showLoginError('Server sibuk / timeout. Tunggu 10–20 detik lalu coba login lagi.');
+        return;
+      }
     }
 
-    if (!res.ok || !data.success) {
-      const detail = data.error || data.message || ('HTTP ' + res.status);
-      showLoginError(detail);
-      console.error('Login response:', res.status, data);
+    if (!res || !res.ok || !data.success) {
+      const detail = data.error || data.message || (res ? ('HTTP ' + res.status) : 'Tidak ada respons');
+      // Pesan ramah saat lag
+      if (/timeout|abort|failed to fetch|network|503|502|429/i.test(String(detail))) {
+        showLoginError('Server sedang padat. Tunggu sebentar lalu coba lagi.');
+      } else {
+        showLoginError(detail);
+      }
+      console.error('Login response:', res && res.status, data, lastLoginErr);
       return;
     }
 
@@ -6083,10 +6144,23 @@ async function doLogin() {
         }).catch(() => {});
       }
     } catch (_) {}
-    // Muat data role di latar — tidak menunda popup
+    // Muat data di latar — siswa: JANGAN bootstrap penuh (sangat berat saat ratusan re-login)
     btnDoLogin.textContent = 'Masuk';
     ;(async () => {
       try {
+        if (session.role === 'siswa') {
+          // cukup dashboard ringan / buka ujian tanpa bootstrap master data
+          const active = document.querySelector('.page.active');
+          if (active?.id === 'page-dashboard' || !active) {
+            if (typeof renderDashboard === 'function') {
+              try { await renderDashboard(); } catch (_) {}
+            }
+          }
+          if (active?.id === 'page-tugas-ujian' && typeof initTugasUjianPage === 'function') {
+            try { await initTugasUjianPage(); } catch (_) {}
+          }
+          return;
+        }
         await refreshStoreFromDb();
         const active = document.querySelector('.page.active');
         if (active?.id === 'page-data-siswa') renderSiswa();
