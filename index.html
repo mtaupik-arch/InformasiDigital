@@ -5419,24 +5419,35 @@ async function apiCall(action, payload = {}, opts = {}) {
       } finally {
         if (timer) clearTimeout(timer);
       }
-      try { data = await res.json(); } catch {
-        throw new Error('Function api merespons non-JSON (HTTP ' + res.status + '). Kemungkinan kode function error saat deploy.');
+      try {
+        data = await res.json();
+      } catch {
+        data = { status: 'error', message: 'Respons non-JSON (HTTP ' + res.status + ')' };
+        // 546 = worker Supabase kehabisan resource — wajib retry
+        if ((res.status === 546 || res.status === 502 || res.status === 503 || res.status === 504 || res.status >= 500) && attempt < maxTry) {
+          await _apiSleep(_apiJitter(800 * attempt * attempt));
+          continue;
+        }
+        throw new Error(data.message + '. Server mungkin overload. Coba lagi beberapa detik.');
       }
-      // Retry transient: 429 rate-limit, 502/503/504 overload, 5xx, 409 busy (ujian lock)
+      // Retry: 429, 502/503/504, 546 (Edge worker killed), 5xx, 409 busy
       const bodyRetry = data && (data.retry_after != null || data.throttled === true);
       const retriableHttp = res.status === 429 || res.status === 502 || res.status === 503 || res.status === 504
+        || res.status === 546
         || res.status >= 500
         || (res.status === 409 && /diproses|coba lagi|busy|conflict/i.test(String(data?.message || '')));
       if ((retriableHttp || bodyRetry) && attempt < maxTry) {
         const ra = res.headers && typeof res.headers.get === 'function' ? res.headers.get('Retry-After') : null;
-        let wait = _apiJitter(400 * attempt * attempt);
+        let wait = _apiJitter(res.status === 546 ? 1000 * attempt * attempt : 400 * attempt * attempt);
         if (ra) {
           const sec = Number(ra);
-          if (!isNaN(sec) && sec > 0) wait = Math.min(15000, sec * 1000);
+          if (!isNaN(sec) && sec > 0) wait = Math.min(20000, sec * 1000);
         } else if (data && data.retry_after != null) {
           const sec = Number(data.retry_after);
-          if (!isNaN(sec) && sec > 0) wait = Math.min(15000, sec * 1000);
+          if (!isNaN(sec) && sec > 0) wait = Math.min(20000, sec * 1000);
         }
+        // 546: tunggu lebih lama (worker sedang cold-start/recovery)
+        if (res.status === 546) wait = Math.max(wait, 1500 * attempt);
         await _apiSleep(wait);
         continue;
       }
