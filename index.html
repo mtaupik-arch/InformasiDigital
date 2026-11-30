@@ -1802,8 +1802,6 @@
   .nilai-table td.nv-ge90 { background: #e3f2fd; }
   .nilai-table .col-katrol { min-width: 52px; text-align: center; font-weight: 800; }
   .nilai-table thead th.col-katrol { background: #fff9c4 !important; color: #f57f17 !important; }
-  .nilai-table .col-hadir { min-width: 56px; text-align: center; font-weight: 700; font-size: 11px; }
-  .nilai-table thead th.col-hadir { background: #e3f2fd !important; color: #1565c0 !important; }
 
   /* Kontrol Katrol (Daftar Nilai) */
   .nilai-katrol-box {
@@ -1840,6 +1838,13 @@
   .nilai-katrol-box .nk-hint {
     font-size: 10px; color: #78909c; font-family: monospace;
   }
+  .nilai-katrol-box .nk-nmin {
+    font-size: 12px; font-weight: 800; color: #c62828;
+    background: #ffebee; border: 1px solid #ef9a9a; border-radius: 6px;
+    padding: 4px 10px; white-space: nowrap;
+  }
+  .nilai-table .col-hadir { min-width: 56px; text-align: center; font-weight: 700; font-size: 11px; }
+  .nilai-table thead th.col-hadir { background: #e3f2fd !important; color: #1565c0 !important; }
 
   /* ===== REKAP DATA ABSENSI ===== */
   .rekap-page-title { font-size:20px; font-weight:800; color:#1a237e; margin-bottom:14px; }
@@ -4004,7 +4009,7 @@
     <div class="data-card nilai-panel" id="nilaiPanelDaftar" style="padding:12px;display:none">
       <div class="crud-toolbar" style="margin-bottom:10px;flex-wrap:wrap;gap:8px;align-items:center">
         <button type="button" class="btn btn-outline btn-sm" id="btnNilaiExportDaftar">⬇️ Export Excel</button>
-        <div class="nilai-katrol-box" title="Katrol nilai: ((NR + M1×NM) / (1+M1))">
+        <div class="nilai-katrol-box" title="Katrol nilai: ((NR + M1×NM) / (1+M1)) × (%Hadir/100)">
           <span class="nk-label">KATROL</span>
           <label class="nk-field">
             <span>NM</span>
@@ -4014,10 +4019,11 @@
             <span>M1</span>
             <span class="nk-stepper">
               <button type="button" id="btnKatrolM1Up" title="+0,25">▲</button>
-              <input type="number" id="nilaiKatrolM1" min="0" max="50" step="0.25" value="0" title="Bobot katrol (naik/turun 0,25)" />
+              <input type="number" id="nilaiKatrolM1" min="0" max="1000" step="0.25" value="0" title="Bobot katrol (naik/turun 0,25; maks 1000)" />
               <button type="button" id="btnKatrolM1Down" title="-0,25">▼</button>
             </span>
           </label>
+          <span class="nk-nmin" id="nilaiKatrolNMin" title="Nilai KATROL terendah di daftar saat ini">N-Min saat ini = —</span>
           <span class="nk-hint" id="nilaiKatrolHint">((NR+M1×NM)/(1+M1))×(%HADIR/100)</span>
         </div>
         <span class="spacer"></span>
@@ -11943,6 +11949,7 @@ function getNilaiKatrolParams() {
   let m1 = Number(document.getElementById('nilaiKatrolM1')?.value);
   let nm = Number(document.getElementById('nilaiKatrolNM')?.value);
   if (!Number.isFinite(m1) || m1 < 0) m1 = 0;
+  if (m1 > 1000) m1 = 1000;
   if (!Number.isFinite(nm)) nm = 100;
   if (nm < 0) nm = 0;
   if (nm > 100) nm = 100;
@@ -11953,8 +11960,8 @@ function getNilaiKatrolParams() {
 
 /**
  * Rumus KATROL: ((NR + M1×NM) / (1 + M1)) × (%HADIR / 100)
- * M1=0 → sama dengan NR×(%HADIR/100); M1 naik → ditarik ke NM lalu dikali kehadiran.
- * hadirPersen: 0–100. Jika null/undefined (data belum ada) → dianggap 100 (tidak men-nol-kan nilai).
+ * M1=0 → NR×(%HADIR/100); M1 naik → ditarik ke NM lalu × kehadiran.
+ * hadirPersen 0–100; null/undefined → 100 (jangan nol-kan nilai jika data belum ada).
  */
 function hitungKatrol(nr, m1, nm, hadirPersen) {
   if (nr == null || nr === '' || nr === '—') return null;
@@ -11966,10 +11973,9 @@ function hitungKatrol(nr, m1, nm, hadirPersen) {
   const den = 1 + M1;
   if (den === 0) return n;
   let raw = (n + M1 * NM) / den;
-  // Kalikan % kehadiran (sama sumber data dengan Cek Syarat Naik/Lulus)
   let pct = hadirPersen;
   if (pct == null || pct === '' || pct === '—') {
-    pct = 100; // data belum tersedia → jangan hukuman
+    pct = 100;
   } else {
     pct = Number(pct);
     if (!Number.isFinite(pct)) pct = 100;
@@ -11977,7 +11983,6 @@ function hitungKatrol(nr, m1, nm, hadirPersen) {
   if (pct < 0) pct = 0;
   if (pct > 100) pct = 100;
   raw = raw * (pct / 100);
-  // batasi 0–100, 2 desimal
   return Math.round(Math.min(100, Math.max(0, raw)) * 100) / 100;
 }
 
@@ -11989,6 +11994,7 @@ function renderNilaiDaftar(payload) {
   const thead = document.getElementById('theadNilaiDaftar');
   const tb = document.getElementById('tbodyNilaiDaftar');
   const cnt = document.getElementById('nilaiDaftarCount');
+  const nminEl = document.getElementById('nilaiKatrolNMin');
   if (!thead || !tb) return;
   if (cnt) cnt.textContent = (rows.length || 0) + ' siswa';
   const { m1, nm } = getNilaiKatrolParams();
@@ -12000,8 +12006,10 @@ function renderNilaiDaftar(payload) {
     <th class="col-katrol" title="((NR + M1×NM) / (1+M1)) × (%Hadir/100)">KATROL</th></tr>`;
   if (!rows.length) {
     tb.innerHTML = `<tr class="empty-row"><td colspan="${7 + columns.length}">Tidak ada data.</td></tr>`;
+    if (nminEl) nminEl.textContent = 'N-Min saat ini = —';
     return;
   }
+  let katMin = null;
   tb.innerHTML = rows.map((r, i) => {
     const cells = columns.map(c => {
       const v = r.scores?.[c.key];
@@ -12011,7 +12019,6 @@ function renderNilaiDaftar(payload) {
     const nr = r.nr != null ? (Math.round(Number(r.nr) * 100) / 100) : null;
     const nrDisp = nr != null ? nr : '—';
     const nrCls = nilaiScoreClass(nr);
-    // % kehadiran dari backend (list_nilai_daftar) — sama logika Cek Syarat Naik/Lulus
     let hadirPct = r.hadir_persen;
     if (hadirPct != null && hadirPct !== '' && Number.isFinite(Number(hadirPct))) {
       hadirPct = Math.round(Number(hadirPct) * 100) / 100;
@@ -12021,6 +12028,9 @@ function renderNilaiDaftar(payload) {
     const hadirDisp = hadirPct != null ? (hadirPct + '%') : '—';
     const hadirCls = hadirPct != null ? nilaiScoreClass(hadirPct) : '';
     const kat = hitungKatrol(nr, m1, nm, hadirPct);
+    if (kat != null && Number.isFinite(kat)) {
+      if (katMin == null || kat < katMin) katMin = kat;
+    }
     const katDisp = kat != null ? kat : '—';
     const katCls = nilaiScoreClass(kat);
     return `<tr>
@@ -12034,6 +12044,11 @@ function renderNilaiDaftar(payload) {
       <td class="col-katrol ${katCls}" title="((NR+M1×NM)/(1+M1))×(%Hadir/100)">${escapeHtml(String(katDisp))}</td>
     </tr>`;
   }).join('');
+  if (nminEl) {
+    nminEl.textContent = katMin != null
+      ? ('N-Min saat ini = ' + katMin)
+      : 'N-Min saat ini = —';
+  }
 }
 
 function refreshNilaiKatrolColumn() {
@@ -12349,7 +12364,7 @@ function stepNilaiKatrolM1(delta) {
   if (!Number.isFinite(v)) v = 0;
   v = Math.round((v + delta) * 4) / 4;
   if (v < 0) v = 0;
-  if (v > 50) v = 50;
+  if (v > 1000) v = 1000;
   inp.value = String(v);
   refreshNilaiKatrolColumn();
 }
@@ -12361,7 +12376,7 @@ document.getElementById('nilaiKatrolM1')?.addEventListener('change', () => {
     let v = Number(inp.value);
     if (!Number.isFinite(v) || v < 0) v = 0;
     v = Math.round(v * 4) / 4;
-    if (v > 50) v = 50;
+    if (v > 1000) v = 1000;
     inp.value = String(v);
   }
   refreshNilaiKatrolColumn();
