@@ -6060,24 +6060,21 @@ async function doLogin() {
   btnDoLogin.textContent = 'Memverifikasi…';
 
   try {
-    // Login: prioritaskan api session_login (ringan). Endpoint /login sering hang/timeout.
-    // DB paused/overload → fail cepat + pesan jelas, jangan spam 6×30 dtk.
+    // Login: coba /login lalu fallback api session_login (lebih tahan overload)
     let res = null;
     let data = {};
     let lastLoginErr = null;
     const endpoints = [
-      { url: API_FN_URL, body: { action: 'session_login', identifier: id }, label: 'api', timeoutMs: 12000 },
-      { url: API_FN_URL, body: { action: 'login_ringan', identifier: id }, label: 'api2', timeoutMs: 12000 },
-      { url: LOGIN_FN_URL, body: { identifier: id }, label: 'login', timeoutMs: 8000 },
+      { url: LOGIN_FN_URL, body: { identifier: id }, label: 'login' },
+      { url: API_FN_URL, body: { action: 'session_login', identifier: id }, label: 'api' },
+      { url: API_FN_URL, body: { action: 'login_ringan', identifier: id }, label: 'api2' },
     ];
-    const maxAttempts = 4;
-    outer: for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    outer: for (let attempt = 1; attempt <= 6; attempt++) {
       const ep = endpoints[(attempt - 1) % endpoints.length];
-      const tMs = ep.timeoutMs || 12000;
       try {
-        btnDoLogin.textContent = attempt === 1 ? 'Memverifikasi…' : ('Mencoba lagi (' + attempt + '/' + maxAttempts + ')…');
+        btnDoLogin.textContent = attempt === 1 ? 'Memverifikasi…' : ('Mencoba lagi (' + attempt + '/6)…');
         const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        const timer = ctrl ? setTimeout(() => ctrl.abort(), tMs) : null;
+        const timer = ctrl ? setTimeout(() => ctrl.abort(), 30000) : null;
         try {
           res = await fetch(ep.url, {
             method: 'POST',
@@ -6095,7 +6092,7 @@ async function doLogin() {
         try { data = await res.json(); } catch (_) {
           data = {};
           lastLoginErr = new Error('non-JSON ' + (res && res.status));
-          await new Promise((r) => setTimeout(r, 400 * attempt));
+          await new Promise((r) => setTimeout(r, 500 * attempt));
           continue;
         }
         const ok = res.ok && (data.success === true || data.status === 'success') && data.token;
@@ -6107,25 +6104,23 @@ async function doLogin() {
         if (res.status === 401 || res.status === 404 || res.status === 403) {
           break outer;
         }
-        // overload / worker limit
+        // overload
         if (res.status === 429 || res.status === 502 || res.status === 503 || res.status === 504 || res.status === 546 || res.status >= 500) {
-          await new Promise((r) => setTimeout(r, 600 * attempt * attempt));
+          await new Promise((r) => setTimeout(r, 700 * attempt * attempt));
           continue;
         }
         // respon error lain: coba endpoint berikutnya
-        await new Promise((r) => setTimeout(r, 300 * attempt));
+        await new Promise((r) => setTimeout(r, 400 * attempt));
       } catch (netErr) {
         lastLoginErr = netErr;
-        // Abort/timeout: tunggu sebentar lalu coba endpoint lain
-        await new Promise((r) => setTimeout(r, 500 * attempt));
+        await new Promise((r) => setTimeout(r, 700 * attempt * attempt));
       }
     }
 
     if (!res || !data.token || !(data.success === true || data.status === 'success')) {
       const detail = data.error || data.message || (res ? ('HTTP ' + res.status) : 'Tidak ada respons');
-      const netMsg = String(lastLoginErr && lastLoginErr.message || '');
-      if (/timeout|abort|failed to fetch|network|503|502|429|546|non-JSON/i.test(String(detail) + netMsg)) {
-        showLoginError('Server sibuk / timeout. Tunggu 10–20 detik lalu coba login lagi. Jika terus gagal: cek Supabase Dashboard (project mungkin paused) atau deploy ulang Edge Function api.');
+      if (/timeout|abort|failed to fetch|network|503|502|429|546|non-JSON/i.test(String(detail) + String(lastLoginErr && lastLoginErr.message))) {
+        showLoginError('Server sedang padat. Tunggu 15–30 detik, lalu coba login lagi (jangan spam klik).');
       } else {
         showLoginError(detail);
       }
