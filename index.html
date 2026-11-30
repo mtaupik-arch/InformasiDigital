@@ -1802,6 +1802,8 @@
   .nilai-table td.nv-ge90 { background: #e3f2fd; }
   .nilai-table .col-katrol { min-width: 52px; text-align: center; font-weight: 800; }
   .nilai-table thead th.col-katrol { background: #fff9c4 !important; color: #f57f17 !important; }
+  .nilai-table .col-hadir { min-width: 56px; text-align: center; font-weight: 700; font-size: 11px; }
+  .nilai-table thead th.col-hadir { background: #e3f2fd !important; color: #1565c0 !important; }
 
   /* Kontrol Katrol (Daftar Nilai) */
   .nilai-katrol-box {
@@ -11950,10 +11952,11 @@ function getNilaiKatrolParams() {
 }
 
 /**
- * Rumus KATROL: (NR + M1×NM) / (1 + M1)
- * M1=0 → sama dengan NR; M1 naik → ditarik ke NM (nilai maks yang diinginkan)
+ * Rumus KATROL: ((NR + M1×NM) / (1 + M1)) × (%HADIR / 100)
+ * M1=0 → sama dengan NR×(%HADIR/100); M1 naik → ditarik ke NM lalu dikali kehadiran.
+ * hadirPersen: 0–100. Jika null/undefined (data belum ada) → dianggap 100 (tidak men-nol-kan nilai).
  */
-function hitungKatrol(nr, m1, nm) {
+function hitungKatrol(nr, m1, nm, hadirPersen) {
   if (nr == null || nr === '' || nr === '—') return null;
   const n = Number(nr);
   if (!Number.isFinite(n)) return null;
@@ -11962,7 +11965,18 @@ function hitungKatrol(nr, m1, nm) {
   if (!Number.isFinite(NM)) return null;
   const den = 1 + M1;
   if (den === 0) return n;
-  const raw = (n + M1 * NM) / den;
+  let raw = (n + M1 * NM) / den;
+  // Kalikan % kehadiran (sama sumber data dengan Cek Syarat Naik/Lulus)
+  let pct = hadirPersen;
+  if (pct == null || pct === '' || pct === '—') {
+    pct = 100; // data belum tersedia → jangan hukuman
+  } else {
+    pct = Number(pct);
+    if (!Number.isFinite(pct)) pct = 100;
+  }
+  if (pct < 0) pct = 0;
+  if (pct > 100) pct = 100;
+  raw = raw * (pct / 100);
   // batasi 0–100, 2 desimal
   return Math.round(Math.min(100, Math.max(0, raw)) * 100) / 100;
 }
@@ -11981,9 +11995,11 @@ function renderNilaiDaftar(payload) {
   const colHeads = columns.map(c => `<th class="col-score">${escapeHtml(c.key)}</th>`).join('');
   thead.innerHTML = `<tr>
     <th class="col-no">No</th><th class="col-nisn">NISN</th><th class="col-nama">Nama</th><th class="col-lp">L/P</th>
-    ${colHeads}<th class="col-nr">NR</th><th class="col-katrol" title="(NR + M1×NM) / (1+M1)">KATROL</th></tr>`;
+    ${colHeads}<th class="col-nr">NR</th>
+    <th class="col-hadir" title="Persen kehadiran (sama logika Cek Syarat Naik/Lulus)">%Hadir</th>
+    <th class="col-katrol" title="((NR + M1×NM) / (1+M1)) × (%Hadir/100)">KATROL</th></tr>`;
   if (!rows.length) {
-    tb.innerHTML = `<tr class="empty-row"><td colspan="${6 + columns.length}">Tidak ada data.</td></tr>`;
+    tb.innerHTML = `<tr class="empty-row"><td colspan="${7 + columns.length}">Tidak ada data.</td></tr>`;
     return;
   }
   tb.innerHTML = rows.map((r, i) => {
@@ -11995,7 +12011,16 @@ function renderNilaiDaftar(payload) {
     const nr = r.nr != null ? (Math.round(Number(r.nr) * 100) / 100) : null;
     const nrDisp = nr != null ? nr : '—';
     const nrCls = nilaiScoreClass(nr);
-    const kat = hitungKatrol(nr, m1, nm);
+    // % kehadiran dari backend (list_nilai_daftar) — sama logika Cek Syarat Naik/Lulus
+    let hadirPct = r.hadir_persen;
+    if (hadirPct != null && hadirPct !== '' && Number.isFinite(Number(hadirPct))) {
+      hadirPct = Math.round(Number(hadirPct) * 100) / 100;
+    } else {
+      hadirPct = null;
+    }
+    const hadirDisp = hadirPct != null ? (hadirPct + '%') : '—';
+    const hadirCls = hadirPct != null ? nilaiScoreClass(hadirPct) : '';
+    const kat = hitungKatrol(nr, m1, nm, hadirPct);
     const katDisp = kat != null ? kat : '—';
     const katCls = nilaiScoreClass(kat);
     return `<tr>
@@ -12005,7 +12030,8 @@ function renderNilaiDaftar(payload) {
       <td class="col-lp">${escapeHtml(lpLabel(r.jenis_kelamin))}</td>
       ${cells}
       <td class="col-nr ${nrCls}">${escapeHtml(String(nrDisp))}</td>
-      <td class="col-katrol ${katCls}">${escapeHtml(String(katDisp))}</td>
+      <td class="col-hadir ${hadirCls}" title="Persen kehadiran">${escapeHtml(String(hadirDisp))}</td>
+      <td class="col-katrol ${katCls}" title="((NR+M1×NM)/(1+M1))×(%Hadir/100)">${escapeHtml(String(katDisp))}</td>
     </tr>`;
   }).join('');
 }
@@ -20518,93 +20544,151 @@ function ommlPlain(fragment) {
  * agar struktur bersarang seperti (3^4)^3 dan 4^{5}/4^{3} benar.
  */
 function ommlToLatex(ommlXml) {
-  let s = String(ommlXml || '');
-  if (!s.trim()) return '';
-
-  // Hapus property / formatting yang mengganggu parsing
-  s = ommlStripPr(s);
+  let s = ommlStripPr(ommlXml);
   s = s.replace(/<w:rPr[\s\S]*?<\/w:rPr>/g, '').replace(/<w:rPr[^/]*\/>/g, '');
-  s = s.replace(/<m:ctrlPr[\s\S]*?<\/m:ctrlPr>/g, '').replace(/<m:ctrlPr[^/]*\/>/g, '');
   s = s.replace(/<m:r(\s[^>]*)?>/g, '').replace(/<\/m:r>/g, '');
   s = s.replace(/<w:r(\s[^>]*)?>/g, '').replace(/<\/w:r>/g, '');
   s = s.replace(/<m:radPr[\s\S]*?<\/m:radPr>/g, '');
   s = s.replace(/<m:fPr[\s\S]*?<\/m:fPr>/g, '');
-  s = s.replace(/<m:sSupPr[\s\S]*?<\/m:sSupPr>/g, '');
-  s = s.replace(/<m:sSubPr[\s\S]*?<\/m:sSubPr>/g, '');
-  s = s.replace(/<m:sSubSupPr[\s\S]*?<\/m:sSubSupPr>/g, '');
-  s = s.replace(/<m:degHide[^/]*\/>/g, '');
 
   const plainOrLatex = (frag) => {
     const t = String(frag || '');
     if (!t) return '';
+    // Sudah murni LaTeX / teks tanpa tag OMML
     if (!/<m:/.test(t)) return t.replace(/[\n\r]+/g, '').trim();
-    const nested = ommlToLatex('<m:oMath>' + t + '</m:oMath>');
-    return nested || ommlPlain(t);
+    // Masih ada tag OMML → konversi, tapi jaga teks LaTeX yang sudah ada di antaranya
+    return ommlToLatex(`<m:oMath>${t}</m:oMath>`) || ommlPlain(t);
   };
 
-  // Konversi berulang struktur terdalam → luar (sup/sub/akar/pecahan)
-  for (let round = 0; round < 50; round++) {
+  // Ganti elemen m:tag terdalam (tidak berisi tag yang sama) → ulangi sampai habis
+  const convertTagInnermost = (input, tag, handler) => {
+    const open = '<m:' + tag;
+    const close = '</m:' + tag + '>';
+    let out = String(input || '');
+    let guard = 0;
+    const maxOut = Math.max(out.length * 4, 50000);
+    while (guard++ < 80) {
+      let found = false;
+      let searchFrom = 0;
+      let innerGuard = 0;
+      while (innerGuard++ < 5000) {
+        const iOpen = out.indexOf(open, searchFrom);
+        if (iOpen < 0) break;
+        // pastikan benar-benar tag (bukan prefix): <m:sSup> atau <m:sSup ...>
+        const after = out.slice(iOpen + open.length, iOpen + open.length + 1);
+        if (after && after !== '>' && after !== ' ' && after !== '\t' && after !== '\n' && after !== '\r') {
+          searchFrom = iOpen + open.length;
+          continue;
+        }
+        // cari closing yang matching (depth)
+        let depth = 0;
+        let i = iOpen;
+        let iClose = -1;
+        while (i < out.length) {
+          const nextOpen = out.indexOf(open, i + 1);
+          const nextClose = out.indexOf(close, i + 1);
+          if (nextClose < 0) break;
+          if (nextOpen >= 0 && nextOpen < nextClose) {
+            depth++;
+            i = nextOpen;
+          } else {
+            if (depth === 0) { iClose = nextClose; break; }
+            depth--;
+            i = nextClose;
+          }
+        }
+        if (iClose < 0) {
+          searchFrom = iOpen + open.length;
+          continue;
+        }
+        const full = out.slice(iOpen, iClose + close.length);
+        // Innermost = tidak ada open tag yang sama di dalamnya
+        if (full.indexOf(open, open.length) >= 0) {
+          // bukan terdalam, mulai cari dari dalam
+          searchFrom = iOpen + open.length;
+          continue;
+        }
+        // Terapkan handler
+        let replacement;
+        try {
+          replacement = handler(full);
+        } catch (_) {
+          replacement = ommlPlain(full);
+        }
+        if (replacement === full) {
+          searchFrom = iClose + close.length;
+          continue;
+        }
+        const next = out.slice(0, iOpen) + replacement + out.slice(iClose + close.length);
+        if (next.length > maxOut) {
+          // proteksi overflow
+          return ommlPlain(out);
+        }
+        out = next;
+        found = true;
+        break; // restart search dari awal setelah perubahan
+      }
+      if (!found) break;
+    }
+    return out;
+  };
+
+  for (let i = 0; i < 40; i++) {
     const prev = s;
 
-    // Superscript: <m:sSup> <m:e>base</m:e> <m:sup>exp</m:sup> </m:sSup>
-    s = s.replace(/<m:sSup(?:\s[^>]*)?>[\s\S]*?<m:e>([\s\S]*?)<\/m:e>[\s\S]*?<m:sup>([\s\S]*?)<\/m:sup>[\s\S]*?<\/m:sSup>/g, (_, e, sp) => {
-      const base = plainOrLatex(e);
-      const exp = plainOrLatex(sp);
-      if (!base && !exp) return '';
-      if (!exp) return base;
-      // base yang mengandung operator / panjang → bungkus {}
-      if (base.length === 1 || /^[a-zA-Z0-9]$/.test(base)) return base + '^{' + exp + '}';
-      return '{' + base + '}^{' + exp + '}';
+    s = convertTagInnermost(s, 'sSup', (full) => {
+      const em = full.match(/<m:e>([\s\S]*)<\/m:e>/);
+      const sm = full.match(/<m:sup>([\s\S]*)<\/m:sup>/);
+      if (!em || !sm) return ommlPlain(full);
+      const base = plainOrLatex(em[1]);
+      const sp = plainOrLatex(sm[1]);
+      return base.length === 1 ? `${base}^{${sp}}` : `{${base}}^{${sp}}`;
     });
 
-    // Subscript
-    s = s.replace(/<m:sSub(?:\s[^>]*)?>[\s\S]*?<m:e>([\s\S]*?)<\/m:e>[\s\S]*?<m:sub>([\s\S]*?)<\/m:sub>[\s\S]*?<\/m:sSub>/g, (_, e, sb) => {
-      const base = plainOrLatex(e);
-      const sub = plainOrLatex(sb);
-      if (!base && !sub) return '';
-      if (!sub) return base;
-      if (base.length === 1 || /^[a-zA-Z0-9]$/.test(base)) return base + '_{' + sub + '}';
-      return '{' + base + '}_{' + sub + '}';
+    s = convertTagInnermost(s, 'sSub', (full) => {
+      const em = full.match(/<m:e>([\s\S]*)<\/m:e>/);
+      const sm = full.match(/<m:sub>([\s\S]*)<\/m:sub>/);
+      if (!em || !sm) return ommlPlain(full);
+      const base = plainOrLatex(em[1]);
+      const sb = plainOrLatex(sm[1]);
+      return base.length === 1 ? `${base}_{${sb}}` : `{${base}}_{${sb}}`;
     });
 
-    // Sub+Sup
-    s = s.replace(/<m:sSubSup(?:\s[^>]*)?>[\s\S]*?<m:e>([\s\S]*?)<\/m:e>[\s\S]*?<m:sub>([\s\S]*?)<\/m:sub>[\s\S]*?<m:sup>([\s\S]*?)<\/m:sup>[\s\S]*?<\/m:sSubSup>/g, (_, e, sb, sp) => {
-      return '{' + plainOrLatex(e) + '}_{' + plainOrLatex(sb) + '}^{' + plainOrLatex(sp) + '}';
+    s = convertTagInnermost(s, 'sSubSup', (full) => {
+      const em = full.match(/<m:e>([\s\S]*)<\/m:e>/);
+      const subm = full.match(/<m:sub>([\s\S]*)<\/m:sub>/);
+      const supm = full.match(/<m:sup>([\s\S]*)<\/m:sup>/);
+      if (!em) return ommlPlain(full);
+      return `{${plainOrLatex(em[1])}}_{${plainOrLatex(subm ? subm[1] : '')}}^{${plainOrLatex(supm ? supm[1] : '')}}`;
     });
 
-    // Radical
-    s = s.replace(/<m:rad(?:\s[^>]*)?>[\s\S]*?(?:<m:deg>([\s\S]*?)<\/m:deg>)?[\s\S]*?<m:e>([\s\S]*?)<\/m:e>[\s\S]*?<\/m:rad>/g, (_, deg, e) => {
-      const body = plainOrLatex(e);
-      const d = deg ? plainOrLatex(deg) : '';
-      if (d) return '\\sqrt[' + d + ']{' + body + '}';
-      return '\\sqrt{' + body + '}';
+    s = convertTagInnermost(s, 'rad', (full) => {
+      const degM = full.match(/<m:deg>([\s\S]*)<\/m:deg>/);
+      const eM = full.match(/<m:e>([\s\S]*)<\/m:e>/);
+      const e = eM ? plainOrLatex(eM[1]) : '';
+      if (degM) {
+        const deg = plainOrLatex(degM[1]);
+        return deg ? `\\sqrt[${deg}]{${e}}` : `\\sqrt{${e}}`;
+      }
+      return `\\sqrt{${e}}`;
     });
 
-    // Fraction
-    s = s.replace(/<m:f(?:\s[^>]*)?>[\s\S]*?<m:num>([\s\S]*?)<\/m:num>[\s\S]*?<m:den>([\s\S]*?)<\/m:den>[\s\S]*?<\/m:f>/g, (_, num, den) => {
-      return '\\frac{' + plainOrLatex(num) + '}{' + plainOrLatex(den) + '}';
-    });
-
-    // Delimiter (parentheses group)
-    s = s.replace(/<m:d(?:\s[^>]*)?>[\s\S]*?<m:e>([\s\S]*?)<\/m:e>[\s\S]*?<\/m:d>/g, (_, e) => {
-      return '\\left(' + plainOrLatex(e) + '\\right)';
+    s = convertTagInnermost(s, 'f', (full) => {
+      const numM = full.match(/<m:num>([\s\S]*)<\/m:num>/);
+      const denM = full.match(/<m:den>([\s\S]*)<\/m:den>/);
+      if (!numM || !denM) return ommlPlain(full);
+      return `\\frac{${plainOrLatex(numM[1])}}{${plainOrLatex(denM[1])}}`;
     });
 
     if (s === prev) break;
   }
 
-  // Sisa tag OMML → plain text dari m:t
+  // Sisa tag → plain text
   if (/<m:/.test(s)) {
     s = ommlPlain(s);
   }
-  s = String(s || '').replace(/\s+/g, ' ').trim();
-  // Jangan pernah kosongkan jika ada digit/huruf di XML asli
-  if (!s) {
-    s = ommlPlain(ommlXml);
-  }
-  return s;
+  return String(s || '').replace(/\s+/g, ' ').trim();
 }
-
 
 /** Ubah marker MATH / \( latex \) menjadi <span class="bs-math"> + render KaTeX */
 /** Format kunci jawaban: marker MATH / LaTeX → KaTeX equation (aman XSS) */
