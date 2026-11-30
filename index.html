@@ -4023,7 +4023,7 @@
               <button type="button" id="btnKatrolM1Down" title="-0,25">▼</button>
             </span>
           </label>
-          <span class="nk-nmin" id="nilaiKatrolNMin" title="Nilai KATROL terendah di daftar saat ini">N-Min saat ini = —</span>
+          <span class="nk-nmin" id="nilaiKatrolNMin" title="Nilai KATROL terendah setelah rumus katrol (belum ×%Hadir) — lantai nilai di daftar ini">N-Min saat ini = —</span>
           <span class="nk-hint" id="nilaiKatrolHint">((NR+M1×NM)/(1+M1))×(%HADIR/100)</span>
         </div>
         <span class="spacer"></span>
@@ -12028,8 +12028,10 @@ function renderNilaiDaftar(payload) {
     const hadirDisp = hadirPct != null ? (hadirPct + '%') : '—';
     const hadirCls = hadirPct != null ? nilaiScoreClass(hadirPct) : '';
     const kat = hitungKatrol(nr, m1, nm, hadirPct);
-    if (kat != null && Number.isFinite(kat)) {
-      if (katMin == null || kat < katMin) katMin = kat;
+    // N-Min = lantai KATROL murni (tanpa ×%Hadir) di daftar ini
+    const katMurni = hitungKatrol(nr, m1, nm, 100);
+    if (katMurni != null && Number.isFinite(katMurni)) {
+      if (katMin == null || katMurni < katMin) katMin = katMurni;
     }
     const katDisp = kat != null ? kat : '—';
     const katCls = nilaiScoreClass(kat);
@@ -12048,6 +12050,9 @@ function renderNilaiDaftar(payload) {
     nminEl.textContent = katMin != null
       ? ('N-Min saat ini = ' + katMin)
       : 'N-Min saat ini = —';
+    nminEl.title = katMin != null
+      ? ('Lantai KATROL murni terendah di daftar = ' + katMin + ' (rumus ((NR+M1×NM)/(1+M1)), belum dikali %Hadir). Kolom KATROL di tabel sudah ×%Hadir.')
+      : 'Nilai KATROL terendah setelah dikatrol (tanpa ×%Hadir)';
   }
 }
 
