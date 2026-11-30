@@ -20518,151 +20518,93 @@ function ommlPlain(fragment) {
  * agar struktur bersarang seperti (3^4)^3 dan 4^{5}/4^{3} benar.
  */
 function ommlToLatex(ommlXml) {
-  let s = ommlStripPr(ommlXml);
+  let s = String(ommlXml || '');
+  if (!s.trim()) return '';
+
+  // Hapus property / formatting yang mengganggu parsing
+  s = ommlStripPr(s);
   s = s.replace(/<w:rPr[\s\S]*?<\/w:rPr>/g, '').replace(/<w:rPr[^/]*\/>/g, '');
+  s = s.replace(/<m:ctrlPr[\s\S]*?<\/m:ctrlPr>/g, '').replace(/<m:ctrlPr[^/]*\/>/g, '');
   s = s.replace(/<m:r(\s[^>]*)?>/g, '').replace(/<\/m:r>/g, '');
   s = s.replace(/<w:r(\s[^>]*)?>/g, '').replace(/<\/w:r>/g, '');
   s = s.replace(/<m:radPr[\s\S]*?<\/m:radPr>/g, '');
   s = s.replace(/<m:fPr[\s\S]*?<\/m:fPr>/g, '');
+  s = s.replace(/<m:sSupPr[\s\S]*?<\/m:sSupPr>/g, '');
+  s = s.replace(/<m:sSubPr[\s\S]*?<\/m:sSubPr>/g, '');
+  s = s.replace(/<m:sSubSupPr[\s\S]*?<\/m:sSubSupPr>/g, '');
+  s = s.replace(/<m:degHide[^/]*\/>/g, '');
 
   const plainOrLatex = (frag) => {
     const t = String(frag || '');
     if (!t) return '';
-    // Sudah murni LaTeX / teks tanpa tag OMML
     if (!/<m:/.test(t)) return t.replace(/[\n\r]+/g, '').trim();
-    // Masih ada tag OMML → konversi, tapi jaga teks LaTeX yang sudah ada di antaranya
-    return ommlToLatex(`<m:oMath>${t}</m:oMath>`) || ommlPlain(t);
+    const nested = ommlToLatex('<m:oMath>' + t + '</m:oMath>');
+    return nested || ommlPlain(t);
   };
 
-  // Ganti elemen m:tag terdalam (tidak berisi tag yang sama) → ulangi sampai habis
-  const convertTagInnermost = (input, tag, handler) => {
-    const open = '<m:' + tag;
-    const close = '</m:' + tag + '>';
-    let out = String(input || '');
-    let guard = 0;
-    const maxOut = Math.max(out.length * 4, 50000);
-    while (guard++ < 80) {
-      let found = false;
-      let searchFrom = 0;
-      let innerGuard = 0;
-      while (innerGuard++ < 5000) {
-        const iOpen = out.indexOf(open, searchFrom);
-        if (iOpen < 0) break;
-        // pastikan benar-benar tag (bukan prefix): <m:sSup> atau <m:sSup ...>
-        const after = out.slice(iOpen + open.length, iOpen + open.length + 1);
-        if (after && after !== '>' && after !== ' ' && after !== '\t' && after !== '\n' && after !== '\r') {
-          searchFrom = iOpen + open.length;
-          continue;
-        }
-        // cari closing yang matching (depth)
-        let depth = 0;
-        let i = iOpen;
-        let iClose = -1;
-        while (i < out.length) {
-          const nextOpen = out.indexOf(open, i + 1);
-          const nextClose = out.indexOf(close, i + 1);
-          if (nextClose < 0) break;
-          if (nextOpen >= 0 && nextOpen < nextClose) {
-            depth++;
-            i = nextOpen;
-          } else {
-            if (depth === 0) { iClose = nextClose; break; }
-            depth--;
-            i = nextClose;
-          }
-        }
-        if (iClose < 0) {
-          searchFrom = iOpen + open.length;
-          continue;
-        }
-        const full = out.slice(iOpen, iClose + close.length);
-        // Innermost = tidak ada open tag yang sama di dalamnya
-        if (full.indexOf(open, open.length) >= 0) {
-          // bukan terdalam, mulai cari dari dalam
-          searchFrom = iOpen + open.length;
-          continue;
-        }
-        // Terapkan handler
-        let replacement;
-        try {
-          replacement = handler(full);
-        } catch (_) {
-          replacement = ommlPlain(full);
-        }
-        if (replacement === full) {
-          searchFrom = iClose + close.length;
-          continue;
-        }
-        const next = out.slice(0, iOpen) + replacement + out.slice(iClose + close.length);
-        if (next.length > maxOut) {
-          // proteksi overflow
-          return ommlPlain(out);
-        }
-        out = next;
-        found = true;
-        break; // restart search dari awal setelah perubahan
-      }
-      if (!found) break;
-    }
-    return out;
-  };
-
-  for (let i = 0; i < 40; i++) {
+  // Konversi berulang struktur terdalam → luar (sup/sub/akar/pecahan)
+  for (let round = 0; round < 50; round++) {
     const prev = s;
 
-    s = convertTagInnermost(s, 'sSup', (full) => {
-      const em = full.match(/<m:e>([\s\S]*)<\/m:e>/);
-      const sm = full.match(/<m:sup>([\s\S]*)<\/m:sup>/);
-      if (!em || !sm) return ommlPlain(full);
-      const base = plainOrLatex(em[1]);
-      const sp = plainOrLatex(sm[1]);
-      return base.length === 1 ? `${base}^{${sp}}` : `{${base}}^{${sp}}`;
+    // Superscript: <m:sSup> <m:e>base</m:e> <m:sup>exp</m:sup> </m:sSup>
+    s = s.replace(/<m:sSup(?:\s[^>]*)?>[\s\S]*?<m:e>([\s\S]*?)<\/m:e>[\s\S]*?<m:sup>([\s\S]*?)<\/m:sup>[\s\S]*?<\/m:sSup>/g, (_, e, sp) => {
+      const base = plainOrLatex(e);
+      const exp = plainOrLatex(sp);
+      if (!base && !exp) return '';
+      if (!exp) return base;
+      // base yang mengandung operator / panjang → bungkus {}
+      if (base.length === 1 || /^[a-zA-Z0-9]$/.test(base)) return base + '^{' + exp + '}';
+      return '{' + base + '}^{' + exp + '}';
     });
 
-    s = convertTagInnermost(s, 'sSub', (full) => {
-      const em = full.match(/<m:e>([\s\S]*)<\/m:e>/);
-      const sm = full.match(/<m:sub>([\s\S]*)<\/m:sub>/);
-      if (!em || !sm) return ommlPlain(full);
-      const base = plainOrLatex(em[1]);
-      const sb = plainOrLatex(sm[1]);
-      return base.length === 1 ? `${base}_{${sb}}` : `{${base}}_{${sb}}`;
+    // Subscript
+    s = s.replace(/<m:sSub(?:\s[^>]*)?>[\s\S]*?<m:e>([\s\S]*?)<\/m:e>[\s\S]*?<m:sub>([\s\S]*?)<\/m:sub>[\s\S]*?<\/m:sSub>/g, (_, e, sb) => {
+      const base = plainOrLatex(e);
+      const sub = plainOrLatex(sb);
+      if (!base && !sub) return '';
+      if (!sub) return base;
+      if (base.length === 1 || /^[a-zA-Z0-9]$/.test(base)) return base + '_{' + sub + '}';
+      return '{' + base + '}_{' + sub + '}';
     });
 
-    s = convertTagInnermost(s, 'sSubSup', (full) => {
-      const em = full.match(/<m:e>([\s\S]*)<\/m:e>/);
-      const subm = full.match(/<m:sub>([\s\S]*)<\/m:sub>/);
-      const supm = full.match(/<m:sup>([\s\S]*)<\/m:sup>/);
-      if (!em) return ommlPlain(full);
-      return `{${plainOrLatex(em[1])}}_{${plainOrLatex(subm ? subm[1] : '')}}^{${plainOrLatex(supm ? supm[1] : '')}}`;
+    // Sub+Sup
+    s = s.replace(/<m:sSubSup(?:\s[^>]*)?>[\s\S]*?<m:e>([\s\S]*?)<\/m:e>[\s\S]*?<m:sub>([\s\S]*?)<\/m:sub>[\s\S]*?<m:sup>([\s\S]*?)<\/m:sup>[\s\S]*?<\/m:sSubSup>/g, (_, e, sb, sp) => {
+      return '{' + plainOrLatex(e) + '}_{' + plainOrLatex(sb) + '}^{' + plainOrLatex(sp) + '}';
     });
 
-    s = convertTagInnermost(s, 'rad', (full) => {
-      const degM = full.match(/<m:deg>([\s\S]*)<\/m:deg>/);
-      const eM = full.match(/<m:e>([\s\S]*)<\/m:e>/);
-      const e = eM ? plainOrLatex(eM[1]) : '';
-      if (degM) {
-        const deg = plainOrLatex(degM[1]);
-        return deg ? `\\sqrt[${deg}]{${e}}` : `\\sqrt{${e}}`;
-      }
-      return `\\sqrt{${e}}`;
+    // Radical
+    s = s.replace(/<m:rad(?:\s[^>]*)?>[\s\S]*?(?:<m:deg>([\s\S]*?)<\/m:deg>)?[\s\S]*?<m:e>([\s\S]*?)<\/m:e>[\s\S]*?<\/m:rad>/g, (_, deg, e) => {
+      const body = plainOrLatex(e);
+      const d = deg ? plainOrLatex(deg) : '';
+      if (d) return '\\sqrt[' + d + ']{' + body + '}';
+      return '\\sqrt{' + body + '}';
     });
 
-    s = convertTagInnermost(s, 'f', (full) => {
-      const numM = full.match(/<m:num>([\s\S]*)<\/m:num>/);
-      const denM = full.match(/<m:den>([\s\S]*)<\/m:den>/);
-      if (!numM || !denM) return ommlPlain(full);
-      return `\\frac{${plainOrLatex(numM[1])}}{${plainOrLatex(denM[1])}}`;
+    // Fraction
+    s = s.replace(/<m:f(?:\s[^>]*)?>[\s\S]*?<m:num>([\s\S]*?)<\/m:num>[\s\S]*?<m:den>([\s\S]*?)<\/m:den>[\s\S]*?<\/m:f>/g, (_, num, den) => {
+      return '\\frac{' + plainOrLatex(num) + '}{' + plainOrLatex(den) + '}';
+    });
+
+    // Delimiter (parentheses group)
+    s = s.replace(/<m:d(?:\s[^>]*)?>[\s\S]*?<m:e>([\s\S]*?)<\/m:e>[\s\S]*?<\/m:d>/g, (_, e) => {
+      return '\\left(' + plainOrLatex(e) + '\\right)';
     });
 
     if (s === prev) break;
   }
 
-  // Sisa tag → plain text
+  // Sisa tag OMML → plain text dari m:t
   if (/<m:/.test(s)) {
     s = ommlPlain(s);
   }
-  return String(s || '').replace(/\s+/g, ' ').trim();
+  s = String(s || '').replace(/\s+/g, ' ').trim();
+  // Jangan pernah kosongkan jika ada digit/huruf di XML asli
+  if (!s) {
+    s = ommlPlain(ommlXml);
+  }
+  return s;
 }
+
 
 /** Ubah marker MATH / \( latex \) menjadi <span class="bs-math"> + render KaTeX */
 /** Format kunci jawaban: marker MATH / LaTeX → KaTeX equation (aman XSS) */
