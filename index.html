@@ -15811,32 +15811,19 @@ async function ujSimpanJawabanKeServer(opts) {
     bank_soal_id: _ujState.bankId || undefined,
   };
 
-  // Hanya kirim array (backend membaca body.answers sebagai array)
-  const rowsFilled = rowify(filledAnswers);
-  const rowsAll = rowify(answers);
-  const payloads = [
-    { ...base, answers: rowsFilled },
-    { ...base, answers: rowsAll },
-  ];
-
+  // 1 request saja (hindari double-hit ke server saat lag)
+  const rows = rowify(filledAnswers.length ? filledAnswers : answers);
   let res = null;
-  let lastErr = null;
-  for (const body of payloads) {
-    try {
-      res = await apiCall('simpan_jawaban_ujian', body);
-      const msg = String((res && (res.message || res.msg || '')) || '');
-      // lanjut coba jika server bilang 0 padahal ada isian
-      if (/0\s*jawaban/i.test(msg) && filled > 0) {
-        lastErr = new Error(msg);
-        continue;
-      }
-      lastErr = null;
-      break;
-    } catch (e) {
-      lastErr = e;
+  try {
+    res = await apiCall('simpan_jawaban_ujian', { ...base, answers: rows, final: !!(opts && opts.final) }, { timeoutMs: 90000, retries: 2 });
+  } catch (e) {
+    // fallback: kirim semua jawaban
+    if (filledAnswers.length && filledAnswers.length < answers.length) {
+      res = await apiCall('simpan_jawaban_ujian', { ...base, answers: rowify(answers) }, { timeoutMs: 90000, retries: 1 });
+    } else {
+      throw e;
     }
   }
-  if (!res && lastErr) throw lastErr;
 
   // Update state
   try {
@@ -16421,18 +16408,29 @@ document.getElementById('btnUjSelesai')?.addEventListener('click', async () => {
     toast('Ujian sudah dikumpulkan sebelumnya', 'err');
     return;
   }
+  if (_ujTimerSubmitting) return;
   if (!await sisConfirm('Kumpulkan ujian sekarang? Jawaban tidak dapat diubah setelah dikumpulkan.')) return;
   try { ujAntiStop(); } catch (_) {}
+  try { ujTimerStop(); } catch (_) {}
 
   const btn = document.getElementById('btnUjSelesai');
   const btnSimpan = document.getElementById('btnUjSimpan');
+  _ujTimerSubmitting = true;
   try {
     if (btn) { btn.disabled = true; btn.textContent = 'Mengumpulkan…'; }
     if (btnSimpan) btnSimpan.disabled = true;
+    try { if (_ujHeartbeat) { clearInterval(_ujHeartbeat); _ujHeartbeat = null; } } catch (_) {}
+    try { clearTimeout(_ujServerSaveTimer); clearTimeout(_ujAutosaveTimer); } catch (_) {}
 
-    // 1) Pastikan jawaban terbaru dari form
+    // Tunggu autosave yang sedang jalan (max ~3 dtk)
+    let wait = 0;
+    while (_ujServerSaveInFlight && wait < 15) {
+      await new Promise((r) => setTimeout(r, 200));
+      wait++;
+    }
+
     const answers = collectUjAnswers();
-    const filled = ujCountFilled(answers);
+    const filled = typeof ujCountFilled === 'function' ? ujCountFilled(answers) : answers.filter((a) => String(a.jawaban || '').trim()).length;
     const filledAnswers = answers.filter((a) => String(a.jawaban || '').trim() !== '');
     ujSaveDraftLocal(answers);
 
@@ -16442,95 +16440,79 @@ document.getElementById('btnUjSelesai')?.addEventListener('click', async () => {
       }
     }
 
-    // 2) Simpan dulu ke server (sama seperti tombol Simpan yang sudah berhasil)
+    toast('⏳ Menyimpan ' + filled + ' jawaban…', 'ok');
+
+    // 1 request simpan (bukan multi-payload berulang)
+    const payloadAns = (filledAnswers.length ? filledAnswers : answers).map((a) => ({
+      item_id: a.item_id,
+      bank_soal_item_id: a.item_id,
+      nomor: a.nomor,
+      jenis_soal: a.jenis_soal,
+      jawaban: a.jawaban,
+    }));
     try {
-      await ujSimpanJawabanKeServer({ silent: true });
+      await apiCall('simpan_jawaban_ujian', {
+        ruang_id: _ujState.ruangId,
+        bank_soal_id: _ujState.bankId || undefined,
+        answers: payloadAns,
+        final: true,
+        submit: true,
+      }, { timeoutMs: 90000, retries: 2 });
     } catch (saveErr) {
       console.warn('simpan sebelum selesai', saveErr);
-      // Coba kirim langsung payload answers
-      try {
-        await apiCall('simpan_jawaban_ujian', {
-          ruang_id: _ujState.ruangId,
-          bank_soal_id: _ujState.bankId || undefined,
-          answers: filledAnswers.length ? filledAnswers : answers,
-        });
-      } catch (e2) {
-        console.warn('simpan fallback', e2);
-      }
+      // lanjut selesai tetap (backend selesai juga menyimpan answers)
     }
 
-    // 3) Tandai selesai + kirim answers lagi (beberapa backend hanya baca di aksi ini)
-    const payloadVariants = [
-      {
-        ruang_id: _ujState.ruangId,
-        bank_soal_id: _ujState.bankId || undefined,
-        answers: filledAnswers.length ? filledAnswers : answers,
-        jml_terisi: filled,
-        final: true,
-        submit: true,
-      },
-      {
-        ruang_id: _ujState.ruangId,
-        bank_soal_id: _ujState.bankId || undefined,
-        answers: answers,
-        jml_terisi: filled,
-        final: true,
-        submit: true,
-      },
-    ];
+    toast('⏳ Menilai & menyelesaikan…', 'ok');
 
+    // 1 request selesai
     let res = null;
-    let lastErr = null;
-    for (const body of payloadVariants) {
-      try {
-        res = await apiCall('selesai_ujian', body, { timeoutMs: 90000, retries: 4 });
-        const msg = String((res && (res.message || res.msg)) || '');
-        // Jika server bilang 0 objektif padahal siswa mengisi, coba payload berikutnya
-        if (/0\s*jawaban/i.test(msg) && filled > 0 && body.answers === filledAnswers) {
-          lastErr = null; // tetap lanjut coba full answers
-          continue;
-        }
-        lastErr = null;
-        break;
-      } catch (e) {
-        lastErr = e;
+    try {
+      res = await apiCall('selesai_ujian', {
+        ruang_id: _ujState.ruangId,
+        bank_soal_id: _ujState.bankId || undefined,
+        answers: payloadAns,
+        jml_terisi: filled,
+        final: true,
+        submit: true,
+      }, { timeoutMs: 120000, retries: 3 });
+    } catch (e) {
+      // already done?
+      const msg = errToText(e);
+      if (/sudah selesai|already/i.test(msg)) {
+        res = { status: 'success', already_done: true, message: msg };
+      } else {
+        throw e;
       }
-    }
-    if (!res && lastErr) throw lastErr;
-    // already_done dari backend (double submit) = sukses
-    if (res && (res.already_done || /sudah selesai/i.test(String(res.message || '')))) {
-      // lanjut alur sukses
     }
 
     try { ujClearDraftLocal(_ujState.ruangId); } catch (_) {}
-    try { ujTimerStop(); } catch (_) {}
 
     const serverMsg = String((res && (res.message || res.msg)) || '');
     if (filled > 0) {
-      toast('✓ Ujian dikumpulkan — ' + filled + ' jawaban terkirim ke server', 'ok');
+      toast('✓ Ujian dikumpulkan — ' + filled + ' jawaban terkirim', 'ok');
     } else {
       toast(serverMsg || 'Ujian dikumpulkan (0 jawaban)', 'ok');
     }
 
     _ujState.readonly = true;
     _ujState.status = 'Selesai';
-    try { if (_ujHeartbeat) { clearInterval(_ujHeartbeat); _ujHeartbeat = null; } } catch (_) {}
-    try { clearTimeout(_ujServerSaveTimer); clearTimeout(_ujAutosaveTimer); } catch (_) {}
     const foot = document.getElementById('ujLembarFoot');
     if (foot) foot.style.display = 'none';
-    // Update state + tampilan readonly
-    const map = {};
-    answers.forEach((a) => { map[String(a.item_id)] = a.jawaban; });
-    _ujState.soal = (_ujState.soal || []).map((s) => ({
-      ...s,
-      jawaban: map[String(s.id)] != null ? map[String(s.id)] : s.jawaban,
-    }));
-    renderUjSoalList(_ujState.soal, true);
+    try {
+      const map = {};
+      answers.forEach((a) => { map[String(a.item_id)] = a.jawaban; });
+      _ujState.soal = (_ujState.soal || []).map((s) => ({
+        ...s,
+        jawaban: map[String(s.id)] != null ? map[String(s.id)] : s.jawaban,
+      }));
+      renderUjSoalList(_ujState.soal, true);
+    } catch (_) {}
   } catch (e) {
     toast(errToText(e), 'err');
-    // Jangan hapus draft jika gagal kumpulkan
     try { ujSaveDraftLocal(collectUjAnswers()); } catch (_) {}
   } finally {
+    _ujTimerSubmitting = false;
     if (btn) { btn.disabled = false; btn.textContent = 'Kumpulkan'; }
     if (btnSimpan) btnSimpan.disabled = false;
   }
