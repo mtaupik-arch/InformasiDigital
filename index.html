@@ -22085,23 +22085,26 @@ document.getElementById('btnRuDetail')?.addEventListener('click', async () => {
 });
 
 document.getElementById('btnRuSinkron')?.addEventListener('click', async () => {
-  if (!await sisConfirm('Sinkronisasi skor → tabel Nilai?\nNilai = skor/total×100. Pilih jenis & Ke yang sama di Input Nilai.')) return;
+  if (!await sisConfirm('Sinkronisasi skor → Nilai?\nRumus: (skor perolehan ÷ skor total soal) × 100')) return;
   try {
     const ids = getSelectedRuangIds();
     if (!ids.length) { toast('Pilih minimal 1 baris', 'err'); return; }
     const res = await apiCall('ruang_ujian_aksi', { aksi: 'sinkronisasi', ids });
     const lines = [res.message || 'Selesai'];
     if (res.sample?.length) {
-      lines.push('Contoh: ' + res.sample.map(s =>
-        `${s.nama || s.nisn}: ${s.nilai} (${s.jenis} Ke-${s.ke})`
-      ).join(' · '));
+      lines.push('Detail: ' + res.sample.map(s => {
+        const fr = (s.skor_perolehan != null && s.skor_total != null)
+          ? ` (${s.skor_perolehan}/${s.skor_total} → ${s.nilai})`
+          : ` → ${s.nilai}`;
+        return `${s.nama || s.nisn}${fr}`;
+      }).join(' · '));
     }
     if (res.skipped?.length) lines.push('Dilewati: ' + res.skipped.slice(0, 5).join('; '));
     if (res.errors?.length) lines.push('Gagal: ' + res.errors.slice(0, 5).join('; '));
     const ok = (res.synced || res.affected) > 0;
     toast(lines[0], ok ? 'ok' : 'err');
     if (typeof showBigPopup === 'function') {
-      showBigPopup(ok ? 'ok' : 'warn', 'Sinkronisasi Nilai', lines.map(escapeHtml).join('<br>'), 8000);
+      showBigPopup(ok ? 'ok' : 'warn', 'Sinkronisasi Nilai', lines.map(x => escapeHtml(String(x))).join('<br>'), 9000);
     }
     await loadRuangUjianList();
   } catch (e) { toast(errToText(e), 'err'); }
