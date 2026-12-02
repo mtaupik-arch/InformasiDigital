@@ -16069,8 +16069,12 @@ async function ujSimpanWithLock(fn) {
 let _ujAnti = {
   active: false,
   violations: 0,
-  armed: false, // true setelah fullscreen berhasil
+  max: 3,
+  armed: false,
   ignoreUntil: 0,
+  lastLocalAt: 0,
+  reportQueue: null,
+  reporting: false,
 };
 function ujAntiIsEnabled() {
   return !!(!_ujState?.readonly && _ujState?.antiCurang);
@@ -16081,7 +16085,10 @@ function ujAntiShowOverlay(show) {
   el.classList.toggle('show', !!show);
   el.setAttribute('aria-hidden', show ? 'false' : 'true');
   const c = document.getElementById('ujAntiCount');
-  if (c) c.textContent = 'Peringatan: ' + (_ujAnti.violations || 0);
+  if (c) {
+    const max = _ujAnti.max > 0 ? (' / ' + _ujAnti.max) : '';
+    c.textContent = 'Peringatan: ' + (_ujAnti.violations || 0) + max;
+  }
 }
 async function ujAntiRequestFs() {
   try {
@@ -16103,44 +16110,155 @@ async function ujAntiExitFs() {
     else if (document.webkitFullscreenElement && document.webkitExitFullscreen) document.webkitExitFullscreen();
   } catch (_) {}
 }
+
+/** Kirim pelanggaran ke server agar muncul di kolom ⚠ Curang Ruang Ujian */
+function ujAntiBeaconReport(reason) {
+  try {
+    if (!_ujState?.ruangId || typeof API_FN_URL === 'undefined') return;
+    const session = typeof getSession === 'function' ? getSession() : null;
+    const body = JSON.stringify({
+      action: 'lapor_anti_curang',
+      ruang_id: _ujState.ruangId,
+      reason: String(reason || 'keluar halaman').slice(0, 200),
+      token: session?.token || null,
+    });
+    if (navigator.sendBeacon) {
+      const ok = navigator.sendBeacon(API_FN_URL, new Blob([body], { type: 'application/json' }));
+      if (ok) return;
+    }
+    // fallback keepalive fetch
+    fetch(API_FN_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + (typeof SUPABASE_ANON_KEY !== 'undefined' ? SUPABASE_ANON_KEY : ''),
+      },
+      body,
+      keepalive: true,
+      credentials: 'omit',
+    }).catch(() => {});
+  } catch (_) {}
+}
+
+async function ujAntiReportToServer(reason) {
+  if (!_ujState?.ruangId || _ujState.readonly) return null;
+  try {
+    const res = await apiCall('lapor_anti_curang', {
+      ruang_id: _ujState.ruangId,
+      reason: String(reason || 'pelanggaran').slice(0, 200),
+    }, { timeoutMs: 12000, retries: 1, skipQueue: true });
+    return res;
+  } catch (e) {
+    console.warn('lapor_anti_curang', e);
+    ujAntiBeaconReport(reason);
+    return null;
+  }
+}
+
+async function ujAntiFlushReport(reason) {
+  if (_ujAnti.reporting) {
+    _ujAnti.reportQueue = reason || _ujAnti.reportQueue;
+    return;
+  }
+  _ujAnti.reporting = true;
+  try {
+    let r = reason;
+    do {
+      const res = await ujAntiReportToServer(r || 'pelanggaran');
+      _ujAnti.reportQueue = null;
+      if (res && res.data) {
+        const cnt = Number(res.data.count);
+        if (Number.isFinite(cnt) && cnt >= 0) {
+          _ujAnti.violations = cnt;
+          if (_ujState) _ujState.antiCurangCount = cnt;
+        }
+        if (res.data.max != null) {
+          _ujAnti.max = Number(res.data.max) || 0;
+          if (_ujState) _ujState.antiCurangMax = _ujAnti.max;
+        }
+        ujAntiShowOverlay(true);
+        if (res.data.locked || String(res.data.status || '') === 'Dikunci') {
+          try {
+            if (_ujState) {
+              _ujState.readonly = true;
+              _ujState.status = 'Dikunci';
+            }
+            const foot = document.getElementById('ujLembarFoot');
+            if (foot) foot.style.display = 'none';
+            toast('Ujian dikunci karena melebihi batas pelanggaran anti-curang.', 'err');
+            ujAntiStop();
+          } catch (_) {}
+        }
+      }
+      r = _ujAnti.reportQueue;
+    } while (r);
+  } finally {
+    _ujAnti.reporting = false;
+  }
+}
+
 function ujAntiOnViolation(reason) {
   if (!_ujAnti.active || !_ujAnti.armed) return;
+  if (_ujState?.readonly) return;
   if (Date.now() < _ujAnti.ignoreUntil) return;
-  _ujAnti.violations += 1;
+  // Gabungkan event beruntun (visibility + blur + fullscreen) jadi 1 pelanggaran
+  const now = Date.now();
+  if (now - (_ujAnti.lastLocalAt || 0) < 2000) return;
+  _ujAnti.lastLocalAt = now;
+
+  _ujAnti.violations = (_ujAnti.violations || 0) + 1;
   try {
     if (_ujState?.ruangId && !_ujState.readonly) {
       ujSaveDraftLocal(collectUjAnswers());
     }
   } catch (_) {}
   ujAntiShowOverlay(true);
-  try { toast('Peringatan anti-curang: ' + (reason || 'keluar dari ujian'), 'err'); } catch (_) {}
+  try {
+    toast('⚠ Anti-curang: ' + (reason || 'keluar dari ujian') + ' (' + _ujAnti.violations + (_ujAnti.max > 0 ? '/' + _ujAnti.max : '') + ')', 'err');
+  } catch (_) {}
+
+  // Wajib kirim ke server — tanpa ini kolom Curang di Ruang Ujian tetap 0
+  ujAntiFlushReport(reason || 'pelanggaran').catch(() => {});
 }
+
 function ujAntiOnVisibility() {
   if (!_ujAnti.active || !_ujAnti.armed) return;
-  if (document.hidden) ujAntiOnViolation('pindah tab / layar tersembunyi');
+  if (document.hidden) ujAntiOnViolation('pindah tab / buka halaman lain');
 }
 function ujAntiOnBlur() {
   if (!_ujAnti.active || !_ujAnti.armed) return;
-  // blur sering muncul saat membuka keyboard HP — beri jeda singkat
+  // Jangan andalkan blur saja (keyboard HP sering blur). Hanya jika tab benar-benar tersembunyi.
   setTimeout(() => {
     if (!_ujAnti.active || !_ujAnti.armed) return;
-    if (document.hidden) ujAntiOnViolation('jendela tidak fokus');
-    else if (!document.fullscreenElement && !document.webkitFullscreenElement) {
-      ujAntiOnViolation('keluar fullscreen');
-    }
-  }, 280);
+    if (document.hidden) ujAntiOnViolation('jendela tidak fokus / tab lain');
+  }, 320);
 }
 function ujAntiOnFsChange() {
   if (!_ujAnti.active || !_ujAnti.armed) return;
   if (!document.fullscreenElement && !document.webkitFullscreenElement) {
-    ujAntiOnViolation('keluar fullscreen');
+    // Hanya catat jika benar-benar pindah konteks (bukan sekadar tolak FS di awal)
+    if (document.hidden) ujAntiOnViolation('keluar fullscreen + pindah tab');
+    else ujAntiOnViolation('keluar mode layar penuh');
   }
+}
+function ujAntiOnPageHide(ev) {
+  if (!_ujAnti.active || !_ujAnti.armed) return;
+  if (_ujState?.readonly) return;
+  if (Date.now() < _ujAnti.ignoreUntil) return;
+  // Halaman ditutup / diganti — beacon agar tetap tercatat
+  const now = Date.now();
+  if (now - (_ujAnti.lastLocalAt || 0) < 1500) {
+    ujAntiBeaconReport('pagehide');
+    return;
+  }
+  _ujAnti.lastLocalAt = now;
+  _ujAnti.violations = (_ujAnti.violations || 0) + 1;
+  ujAntiBeaconReport('menutup/meninggalkan halaman ujian');
 }
 function ujAntiBlockKeys(e) {
   if (!_ujAnti.active) return;
   const k = e.key || '';
   const ctrl = e.ctrlKey || e.metaKey;
-  // Blokir pintasan umum buka tab/jendela baru / devtools
   if (k === 'F11' || k === 'F12' || k === 'Escape') {
     e.preventDefault();
     e.stopPropagation();
@@ -16150,6 +16268,9 @@ function ujAntiBlockKeys(e) {
   if (ctrl && ['c', 'C', 'v', 'V', 'x', 'X', 'a', 'A', 'p', 'P', 's', 'S', 'u', 'U', 't', 'T', 'n', 'N', 'w', 'W'].includes(k)) {
     e.preventDefault();
     e.stopPropagation();
+    if (['t', 'T', 'n', 'N', 'w', 'W'].includes(k)) {
+      ujAntiOnViolation('pintasan buka/tutup tab (Ctrl+' + k.toUpperCase() + ')');
+    }
   }
 }
 function ujAntiBlockContext(e) {
@@ -16160,7 +16281,11 @@ async function ujAntiStart() {
   if (!ujAntiIsEnabled()) return;
   _ujAnti.active = true;
   _ujAnti.armed = false;
-  _ujAnti.violations = _ujAnti.violations || 0;
+  _ujAnti.violations = Number(_ujState?.antiCurangCount) || _ujAnti.violations || 0;
+  _ujAnti.max = Number(_ujState?.antiCurangMax);
+  if (!Number.isFinite(_ujAnti.max)) _ujAnti.max = 3;
+  _ujAnti.lastLocalAt = 0;
+  _ujAnti.reportQueue = null;
   document.getElementById('page-tugas-ujian')?.classList.add('uj-anti-active');
   document.addEventListener('visibilitychange', ujAntiOnVisibility);
   window.addEventListener('blur', ujAntiOnBlur);
@@ -16168,15 +16293,17 @@ async function ujAntiStart() {
   document.addEventListener('webkitfullscreenchange', ujAntiOnFsChange);
   document.addEventListener('keydown', ujAntiBlockKeys, true);
   document.addEventListener('contextmenu', ujAntiBlockContext, true);
+  window.addEventListener('pagehide', ujAntiOnPageHide);
+  window.addEventListener('beforeunload', ujAntiOnPageHide);
   ujAntiShowOverlay(false);
   const ok = await ujAntiRequestFs();
-  _ujAnti.ignoreUntil = Date.now() + 800;
+  _ujAnti.ignoreUntil = Date.now() + 1200;
+  // Selalu arm deteksi tab — fullscreen opsional (banyak HP menolak tanpa gesture)
   _ujAnti.armed = true;
   if (!ok) {
-    // Browser menolak fullscreen tanpa gesture — minta siswa ketuk tombol
     ujAntiShowOverlay(true);
     const c = document.getElementById('ujAntiCount');
-    if (c) c.textContent = 'Ketuk tombol di bawah untuk mengaktifkan layar penuh';
+    if (c) c.textContent = 'Mode pantau tab aktif. Ketuk tombol untuk layar penuh (disarankan).';
   }
 }
 function ujAntiStop() {
@@ -16190,16 +16317,21 @@ function ujAntiStop() {
   document.removeEventListener('webkitfullscreenchange', ujAntiOnFsChange);
   document.removeEventListener('keydown', ujAntiBlockKeys, true);
   document.removeEventListener('contextmenu', ujAntiBlockContext, true);
+  window.removeEventListener('pagehide', ujAntiOnPageHide);
+  window.removeEventListener('beforeunload', ujAntiOnPageHide);
   ujAntiExitFs();
 }
 document.getElementById('btnUjAntiKembali')?.addEventListener('click', async () => {
-  _ujAnti.ignoreUntil = Date.now() + 1200;
+  _ujAnti.ignoreUntil = Date.now() + 1500;
   const ok = await ujAntiRequestFs();
   if (ok || document.fullscreenElement || document.webkitFullscreenElement) {
     ujAntiShowOverlay(false);
     _ujAnti.armed = true;
   } else {
-    toast('Izinkan mode layar penuh di browser, lalu coba lagi', 'err');
+    // Tetap arm pantau tab meski fullscreen ditolak
+    _ujAnti.armed = true;
+    ujAntiShowOverlay(false);
+    toast('Pantau tab tetap aktif. Layar penuh tidak diizinkan browser.', 'ok');
   }
 });
 
