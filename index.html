@@ -5121,7 +5121,7 @@
     <!-- Panel Ruang Ujian -->
     <div id="bsPanelRuang" style="display:none">
       <p style="font-size:12px;color:#546e7a;margin:0 0 10px;line-height:1.4">
-        Daftar siswa yang sedang mengerjakan maupun sudah <b>Selesai</b>. Filter status / cari di client (cepat).
+        Daftar siswa yang sedang atau baru saja mengerjakan ujian dari paket soal berstatus <b>Aktif</b>.
       </p>
       <div class="bs-toolbar">
         <input type="search" class="search-box" id="bsRuQ" placeholder="Cari NISN / nama / kelas…" />
@@ -5131,7 +5131,6 @@
           <option value="Selesai">Selesai</option>
           <option value="Timeout">Timeout</option>
           <option value="Dikunci">Dikunci (anti-curang)</option>
-          <option value="Menyelesaikan">Menyelesaikan (proses)</option>
         </select>
         <button type="button" class="btn btn-outline btn-sm" id="btnBsRuReload">↻</button>
       </div>
@@ -5153,15 +5152,14 @@
               <th style="width:96px">NISN</th>
               <th>Nama</th>
               <th style="width:72px">Kelas</th>
-              <th class="ru-col-mapel" style="min-width:100px;display:none" title="Mapel (Admin)">Mapel</th>
               <th style="width:88px">Status</th>
-              <th style="width:64px;text-align:center" title="Pelanggaran anti-curang">⚠</th>
-              <th style="width:80px">Sisa</th>
-              <th style="width:52px;text-align:center">Skor</th>
+              <th style="width:72px;text-align:center" title="Jumlah pelanggaran anti-curang">⚠ Curang</th>
+              <th style="width:88px">Sisa Waktu</th>
+              <th style="width:56px;text-align:center">Skor</th>
             </tr>
           </thead>
           <tbody id="tbodyRuangUjian">
-            <tr><td colspan="10" class="bs-empty">Memuat…</td></tr>
+            <tr><td colspan="9" class="bs-empty">Memuat…</td></tr>
           </tbody>
         </table>
       </div>
@@ -5396,7 +5394,7 @@ async function apiCall(action, payload = {}, opts = {}) {
   const body = { action, ...payload, token: session?.token || null };
   const act = String(action || '');
   // Ujian / absensi massal: timeout lebih longgar + retry
-  const isHeavy = /jawaban|lembar|mulai_ujian|selesai_ujian|simpan_jawaban|list_ujian|bootstrap|list_absen|bank_soal|login/i.test(act) && !/^list_ruang_ujian$/i.test(act);
+  const isHeavy = /ujian|jawaban|lembar|mulai_ujian|selesai_ujian|simpan_jawaban|list_ujian|bootstrap|list_absen|bank_soal|login/i.test(act);
   const isUjianWrite = /simpan_jawaban|selesai_ujian|mulai_ujian|get_lembar|lapor_anti/i.test(act);
   const timeoutMs = opts.timeoutMs != null ? Number(opts.timeoutMs)
     : (isUjianWrite ? 90000 : (isHeavy ? 60000 : 25000));
@@ -18488,10 +18486,10 @@ function bsStatusPill(st) {
 }
 
 function bsRuStatusPill(st) {
-  const s = String(st || 'Mengerjakan').trim();
+  const s = String(st || 'Mengerjakan');
   let cls = 'mengerjakan';
   if (s === 'Selesai') cls = 'selesai';
-  else if (s === 'Timeout' || s === 'Menyelesaikan') cls = 'timeout';
+  else if (s === 'Timeout') cls = 'timeout';
   else if (s === 'Dikunci') cls = 'dikunci';
   return `<span class="bs-ru-status ${cls}">${escapeHtml(s)}</span>`;
 }
@@ -19017,17 +19015,13 @@ async function saveBankSoalHook() {
 async function loadRuangUjianList() {
   const tb = document.getElementById('tbodyRuangUjian');
   const meta = document.getElementById('bsRuMeta');
-  if (tb) tb.innerHTML = '<tr><td colspan="10" class="bs-empty">Memuat…</td></tr>';
-  if (meta) meta.textContent = 'Memuat…';
+  if (tb) tb.innerHTML = '<tr><td colspan="8" class="bs-empty">Memuat…</td></tr>';
   try {
-    // Timeout ketat + sedikit retry — jangan biarkan stuck "Memuat"
-    const res = await apiCall('list_ruang_ujian', { limit: 300 }, { timeoutMs: 12000, retries: 2 });
-    _bsRuRows = Array.isArray(res?.data) ? res.data : [];
+    const res = await apiCall('list_ruang_ujian', {});
+    _bsRuRows = res.data || [];
     renderRuangUjianTable();
   } catch (e) {
-    console.warn('loadRuangUjianList', e);
-    _bsRuRows = [];
-    if (tb) tb.innerHTML = `<tr><td colspan="10" class="bs-empty" style="color:#c62828">Gagal memuat: ${escapeHtml(errToText(e))}<br><button type="button" class="btn btn-outline btn-sm" onclick="loadRuangUjianList()">Coba lagi</button></td></tr>`;
+    if (tb) tb.innerHTML = `<tr><td colspan="7" class="bs-empty" style="color:#c62828">${escapeHtml(errToText(e))}</td></tr>`;
     if (meta) meta.textContent = errToText(e);
   }
 }
@@ -19035,58 +19029,46 @@ async function loadRuangUjianList() {
 function renderRuangUjianTable() {
   const tb = document.getElementById('tbodyRuangUjian');
   const meta = document.getElementById('bsRuMeta');
-  if (!tb) return;
   const q = (document.getElementById('bsRuQ')?.value || '').toLowerCase().trim();
-  const stf = (document.getElementById('bsRuFilterStatus')?.value || '').trim();
-  const sess = (typeof getSession === 'function') ? getSession() : null;
-  const isAdmin = !!(sess && sess.role === 'admin');
-  document.querySelectorAll('.ru-col-mapel').forEach(el => { el.style.display = isAdmin ? '' : 'none'; });
-
-  let rows = Array.isArray(_bsRuRows) ? _bsRuRows : [];
-  if (stf) rows = rows.filter(r => String(r.status || '').trim() === stf);
+  const stf = document.getElementById('bsRuFilterStatus')?.value || '';
+  let rows = _bsRuRows.slice();
+  if (stf) rows = rows.filter(r => String(r.status || '') === stf);
   if (q) {
     rows = rows.filter(r => {
-      const hay = `${r.nisn || ''} ${r.nama || ''} ${r.kelas || ''} ${r.mapel_nama || ''}`.toLowerCase();
+      const hay = `${r.nisn || ''} ${r.nama || ''} ${r.kelas || ''}`.toLowerCase();
       return hay.includes(q);
     });
   }
   if (meta) {
-    const nM = (_bsRuRows || []).filter(r => String(r.status || '').trim() === 'Mengerjakan').length;
-    const nS = (_bsRuRows || []).filter(r => String(r.status || '').trim() === 'Selesai').length;
-    meta.textContent = `${rows.length} ditampil · ${(_bsRuRows || []).length} total · ${nM} mengerjakan · ${nS} selesai`;
+    const nM = _bsRuRows.filter(r => r.status === 'Mengerjakan').length;
+    meta.textContent = `${rows.length} ditampil · ${_bsRuRows.length} total · ${nM} sedang mengerjakan`;
   }
-  const colSpan = isAdmin ? 10 : 9;
   if (!rows.length) {
-    tb.innerHTML = `<tr><td colspan="${colSpan}" class="bs-empty">Belum ada data ruang ujian${stf ? ' (filter: ' + escapeHtml(stf) + ')' : ''}.</td></tr>`;
+    if (tb) tb.innerHTML = '<tr><td colspan="9" class="bs-empty">Belum ada siswa di ruang ujian.</td></tr>';
     return;
   }
-  const MAX_RENDER = 300;
-  const view = rows.slice(0, MAX_RENDER);
-  tb.innerHTML = view.map((r, i) => {
-    const skor = r.skor != null && r.skor !== '' ? r.skor : '—';
-    const waktu = r.sisa_detik != null ? bsFmtWaktu(r.sisa_detik) : '—';
-    const nCur = Number(r.anti_curang_count) || 0;
-    const curHtml = nCur > 0
-      ? `<span style="display:inline-block;background:#ffebee;color:#c62828;font-weight:800;font-size:12px;padding:2px 7px;border-radius:10px">${nCur}</span>`
-      : '<span style="color:#9e9e9e">0</span>';
-    const mapelCell = isAdmin
-      ? `<td class="ru-col-mapel" style="font-size:11px;font-weight:700;color:#1a237e">${escapeHtml(r.mapel_nama || '—')}</td>`
-      : '';
-    return `<tr>
-      <td style="text-align:center"><input type="checkbox" class="bs-ru-check" value="${escapeHtml(String(r.id))}" /></td>
-      <td class="col-no">${i + 1}</td>
-      <td style="font-variant-numeric:tabular-nums">${escapeHtml(r.nisn || '—')}</td>
-      <td style="font-weight:600">${escapeHtml(r.nama || '—')}</td>
-      <td>${escapeHtml(r.kelas || '—')}</td>
-      ${mapelCell}
-      <td>${bsRuStatusPill(r.status)}</td>
-      <td style="text-align:center">${curHtml}</td>
-      <td style="font-variant-numeric:tabular-nums;font-weight:600">${escapeHtml(String(waktu))}</td>
-      <td style="text-align:center;font-weight:800">${escapeHtml(String(skor))}</td>
-    </tr>`;
-  }).join('') + (rows.length > MAX_RENDER
-    ? `<tr><td colspan="${colSpan}" class="bs-empty" style="color:#ef6c00">Menampilkan ${MAX_RENDER}/${rows.length} — gunakan filter/cari.</td></tr>`
-    : '');
+  if (tb) {
+    tb.innerHTML = rows.map((r, i) => {
+      const skor = r.skor != null && r.skor !== '' ? r.skor : '—';
+      const waktu = r.sisa_detik != null ? bsFmtWaktu(r.sisa_detik) : (r.waktu_label || '—');
+      const nCur = r.anti_curang_count != null ? Number(r.anti_curang_count) : 0;
+      const logN = Array.isArray(r.anti_curang_log) ? r.anti_curang_log.length : 0;
+      const curHtml = nCur > 0
+        ? `<span style="display:inline-block;background:#ffebee;color:#c62828;font-weight:800;font-size:12px;padding:2px 8px;border-radius:10px" title="${escapeHtml(String(logN))} log pelanggaran">${nCur}</span>`
+        : '<span style="color:#9e9e9e">0</span>';
+      return `<tr>
+        <td style="text-align:center"><input type="checkbox" class="bs-ru-check" value="${escapeHtml(String(r.id))}" /></td>
+        <td class="col-no">${i + 1}</td>
+        <td style="font-variant-numeric:tabular-nums">${escapeHtml(r.nisn || '—')}</td>
+        <td style="font-weight:600">${escapeHtml(r.nama || '—')}</td>
+        <td>${escapeHtml(r.kelas || '—')}</td>
+        <td>${bsRuStatusPill(r.status)}</td>
+        <td style="text-align:center">${curHtml}</td>
+        <td style="font-variant-numeric:tabular-nums;font-weight:600">${escapeHtml(String(waktu))}</td>
+        <td style="text-align:center;font-weight:800">${escapeHtml(String(skor))}</td>
+      </tr>`;
+    }).join('');
+  }
 }
 
 document.getElementById('btnBsRuReload')?.addEventListener('click', () => loadRuangUjianList());
