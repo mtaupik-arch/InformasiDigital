@@ -5121,7 +5121,7 @@
     <!-- Panel Ruang Ujian -->
     <div id="bsPanelRuang" style="display:none">
       <p style="font-size:12px;color:#546e7a;margin:0 0 10px;line-height:1.4">
-        Daftar siswa yang sedang atau baru saja mengerjakan ujian dari paket soal berstatus <b>Aktif</b>.
+        Daftar siswa yang <b>sedang mengerjakan</b> maupun yang sudah <b>Selesai</b>. Gunakan filter status / pencarian bila daftar panjang.
       </p>
       <div class="bs-toolbar">
         <input type="search" class="search-box" id="bsRuQ" placeholder="Cari NISN / nama / kelas…" />
@@ -5131,6 +5131,7 @@
           <option value="Selesai">Selesai</option>
           <option value="Timeout">Timeout</option>
           <option value="Dikunci">Dikunci (anti-curang)</option>
+          <option value="Menyelesaikan">Menyelesaikan (proses)</option>
         </select>
         <button type="button" class="btn btn-outline btn-sm" id="btnBsRuReload">↻</button>
       </div>
@@ -18487,11 +18488,12 @@ function bsStatusPill(st) {
 }
 
 function bsRuStatusPill(st) {
-  const s = String(st || 'Mengerjakan');
+  const s = String(st || 'Mengerjakan').trim();
   let cls = 'mengerjakan';
   if (s === 'Selesai') cls = 'selesai';
   else if (s === 'Timeout') cls = 'timeout';
   else if (s === 'Dikunci') cls = 'dikunci';
+  else if (s === 'Menyelesaikan') cls = 'timeout';
   return `<span class="bs-ru-status ${cls}">${escapeHtml(s)}</span>`;
 }
 
@@ -19018,7 +19020,14 @@ async function loadRuangUjianList() {
   const meta = document.getElementById('bsRuMeta');
   if (tb) tb.innerHTML = '<tr><td colspan="10" class="bs-empty">Memuat…</td></tr>';
   try {
-    const res = await apiCall('list_ruang_ujian', {});
+    const stf = document.getElementById('bsRuFilterStatus')?.value || '';
+    const q = document.getElementById('bsRuQ')?.value || '';
+    // Kirim filter ke API agar data Selesai tidak terdorong limit baris aktif
+    const res = await apiCall('list_ruang_ujian', {
+      status: stf || undefined,
+      q: q || undefined,
+      limit: 2000,
+    });
     _bsRuRows = res.data || [];
     renderRuangUjianTable();
   } catch (e) {
@@ -19031,28 +19040,30 @@ function renderRuangUjianTable() {
   const tb = document.getElementById('tbodyRuangUjian');
   const meta = document.getElementById('bsRuMeta');
   const q = (document.getElementById('bsRuQ')?.value || '').toLowerCase().trim();
-  const stf = document.getElementById('bsRuFilterStatus')?.value || '';
+  const stf = (document.getElementById('bsRuFilterStatus')?.value || '').trim();
   const sess = (typeof getSession === 'function') ? getSession() : null;
   const isAdmin = !!(sess && sess.role === 'admin');
-  // Kolom Mapel hanya untuk Admin
   document.querySelectorAll('.ru-col-mapel').forEach(el => {
     el.style.display = isAdmin ? '' : 'none';
   });
   let rows = _bsRuRows.slice();
-  if (stf) rows = rows.filter(r => String(r.status || '') === stf);
+  if (stf) {
+    rows = rows.filter(r => String(r.status || '').trim() === stf);
+  }
   if (q) {
     rows = rows.filter(r => {
-      const hay = `${r.nisn || ''} ${r.nama || ''} ${r.kelas || ''} ${r.mapel_nama || ''} ${r.mapel_kode || ''} ${r.judul || ''} ${r.jenis || ''}`.toLowerCase();
+      const hay = `${r.nisn || ''} ${r.nama || ''} ${r.kelas || ''} ${r.mapel_nama || ''} ${r.mapel_kode || ''} ${r.judul || ''} ${r.jenis || ''} ${r.status || ''}`.toLowerCase();
       return hay.includes(q);
     });
   }
   if (meta) {
-    const nM = _bsRuRows.filter(r => r.status === 'Mengerjakan').length;
-    meta.textContent = `${rows.length} ditampil · ${_bsRuRows.length} total · ${nM} sedang mengerjakan`;
+    const nM = _bsRuRows.filter(r => String(r.status || '').trim() === 'Mengerjakan').length;
+    const nS = _bsRuRows.filter(r => String(r.status || '').trim() === 'Selesai').length;
+    meta.textContent = `${rows.length} ditampil · ${_bsRuRows.length} total · ${nM} mengerjakan · ${nS} selesai`;
   }
   const colSpan = isAdmin ? 10 : 9;
   if (!rows.length) {
-    if (tb) tb.innerHTML = '<tr><td colspan="' + colSpan + '" class="bs-empty">Belum ada siswa di ruang ujian.</td></tr>';
+    if (tb) tb.innerHTML = '<tr><td colspan="' + colSpan + '" class="bs-empty">Belum ada siswa di ruang ujian' + (stf ? ' dengan status ' + stf : '') + '.</td></tr>';
     return;
   }
   if (tb) {
@@ -19064,7 +19075,6 @@ function renderRuangUjianTable() {
       const curHtml = nCur > 0
         ? `<span style="display:inline-block;background:#ffebee;color:#c62828;font-weight:800;font-size:12px;padding:2px 8px;border-radius:10px" title="${escapeHtml(String(logN))} log pelanggaran">${nCur}</span>`
         : '<span style="color:#9e9e9e">0</span>';
-      // Mapel: nama + jenis/ke (opsional) + judul paket di title
       let mapelCell = '';
       if (isAdmin) {
         const mapelLabel = (r.mapel_nama || r.mapel_kode || '—');
@@ -19092,8 +19102,12 @@ function renderRuangUjianTable() {
 }
 
 document.getElementById('btnBsRuReload')?.addEventListener('click', () => loadRuangUjianList());
-document.getElementById('bsRuQ')?.addEventListener('input', () => renderRuangUjianTable());
-document.getElementById('bsRuFilterStatus')?.addEventListener('change', () => renderRuangUjianTable());
+let _bsRuQTimer = null;
+document.getElementById('bsRuQ')?.addEventListener('input', () => {
+  clearTimeout(_bsRuQTimer);
+  _bsRuQTimer = setTimeout(() => loadRuangUjianList(), 350);
+});
+document.getElementById('bsRuFilterStatus')?.addEventListener('change', () => loadRuangUjianList());
 
 
 
