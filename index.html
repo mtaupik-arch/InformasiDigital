@@ -15914,63 +15914,79 @@ function ujCountFilled(answers) {
 
 async function ujSimpanJawabanKeServer(opts) {
   const silent = !!(opts && opts.silent);
+  const isFinal = !!(opts && opts.final);
   if (!_ujState?.ruangId) throw new Error('Sesi ujian tidak aktif');
   if (_ujState.readonly) throw new Error('Ujian sudah dikumpulkan — tidak bisa diubah');
 
-  const answers = collectUjAnswers();
-  ujSaveDraftLocal(answers);
-  const filled = ujCountFilled(answers);
-  if (!silent && filled === 0) {
-    throw new Error('Belum ada jawaban yang diisi. Pilih opsi atau ketik isian dulu.');
+  // Antrean: jangan bentrok dengan autosave
+  while (_ujServerSaveInFlight) {
+    await new Promise((r) => setTimeout(r, 120));
   }
-
-  const filledAnswers = answers.filter((a) => String(a.jawaban || '').trim() !== '');
-  // Format baris yang sering dipakai backend
-  const rowify = (list) => (list || []).map((a) => ({
-    item_id: a.item_id,
-    soal_item_id: a.item_id,
-    bank_soal_item_id: a.item_id,
-    id_item: a.item_id,
-    nomor: a.nomor,
-    jenis_soal: a.jenis_soal,
-    jawaban: a.jawaban,
-    answer: a.jawaban,
-    isi: a.jawaban,
-  }));
-
-  const mapObj = {};
-  filledAnswers.forEach((a) => { mapObj[String(a.item_id)] = a.jawaban; });
-
-  const base = {
-    ruang_id: _ujState.ruangId,
-    bank_soal_id: _ujState.bankId || undefined,
-  };
-
-  // 1 request saja (hindari double-hit ke server saat lag)
-  const rows = rowify(filledAnswers.length ? filledAnswers : answers);
-  let res = null;
+  _ujServerSaveInFlight = true;
   try {
-    res = await apiCall('simpan_jawaban_ujian', { ...base, answers: rows, final: !!(opts && opts.final) }, { timeoutMs: 90000, retries: 2 });
-  } catch (e) {
-    // fallback: kirim semua jawaban
-    if (filledAnswers.length && filledAnswers.length < answers.length) {
-      res = await apiCall('simpan_jawaban_ujian', { ...base, answers: rowify(answers) }, { timeoutMs: 90000, retries: 1 });
-    } else {
-      throw e;
+    const answers = collectUjAnswers();
+    ujSaveDraftLocal(answers);
+    const filled = ujCountFilled(answers);
+    if (!silent && filled === 0) {
+      throw new Error('Belum ada jawaban yang diisi. Pilih opsi atau ketik isian dulu.');
     }
-  }
 
-  // Update state
-  try {
-    const map = {};
-    answers.forEach((a) => { map[String(a.item_id)] = a.jawaban; });
-    _ujState.soal = (_ujState.soal || []).map((s) => ({
-      ...s,
-      jawaban: map[String(s.id)] != null ? map[String(s.id)] : s.jawaban,
+    const filledAnswers = answers.filter((a) => String(a.jawaban || '').trim() !== '');
+    const rowify = (list) => (list || []).map((a) => ({
+      item_id: a.item_id,
+      soal_item_id: a.item_id,
+      bank_soal_item_id: a.item_id,
+      id_item: a.item_id,
+      nomor: a.nomor,
+      jenis_soal: a.jenis_soal,
+      jawaban: a.jawaban,
+      answer: a.jawaban,
+      isi: a.jawaban,
     }));
-  } catch (_) {}
 
-  return { res: res || {}, filled, total: answers.length, filledAnswers, answers };
+    const base = {
+      ruang_id: _ujState.ruangId,
+      bank_soal_id: _ujState.bankId || undefined,
+    };
+
+    // 1 request — filled only (lebih ringan); final=true menulis ke ujian_jawaban
+    const rows = rowify(filledAnswers.length ? filledAnswers : answers);
+    let res = null;
+    try {
+      res = await apiCall('simpan_jawaban_ujian', {
+        ...base,
+        answers: rows,
+        final: isFinal,
+        force: !silent, // tombol Simpan manual tidak di-throttle
+      }, { timeoutMs: 75000, retries: isFinal ? 2 : 1 });
+    } catch (e) {
+      if (filledAnswers.length && filledAnswers.length < answers.length) {
+        res = await apiCall('simpan_jawaban_ujian', {
+          ...base,
+          answers: rowify(answers),
+          final: isFinal,
+          force: true,
+        }, { timeoutMs: 75000, retries: 1 });
+      } else {
+        throw e;
+      }
+    }
+
+    _ujLastServerSaveAt = Date.now();
+
+    try {
+      const map = {};
+      answers.forEach((a) => { map[String(a.item_id)] = a.jawaban; });
+      _ujState.soal = (_ujState.soal || []).map((s) => ({
+        ...s,
+        jawaban: map[String(s.id)] != null ? map[String(s.id)] : s.jawaban,
+      }));
+    } catch (_) {}
+
+    return { res: res || {}, filled, total: answers.length, filledAnswers, answers };
+  } finally {
+    _ujServerSaveInFlight = false;
+  }
 }
 
 
@@ -15987,16 +16003,16 @@ function ujScheduleDraftSave() {
   _ujAutosaveTimer = setTimeout(() => {
     try { ujSaveDraftLocal(collectUjAnswers()); } catch (_) {}
   }, 400);
-  // Jadwalkan autosave server (debounce 8 dtk, minimal jeda 25 dtk antar sukses)
+  // Jadwalkan autosave server (debounce 12 dtk; server juga throttle 45s)
   clearTimeout(_ujServerSaveTimer);
-  _ujServerSaveTimer = setTimeout(() => { ujAutosaveServer().catch(() => {}); }, 8000);
+  _ujServerSaveTimer = setTimeout(() => { ujAutosaveServer().catch(() => {}); }, 12000);
 }
 
 async function ujAutosaveServer() {
   if (!_ujState?.ruangId || _ujState.readonly) return;
   if (_ujServerSaveInFlight) { _ujServerSaveQueued = true; return; }
   const now = Date.now();
-  if (now - _ujLastServerSaveAt < 30000) return; // throttle (30s min antar autosave sukses)
+  if (now - _ujLastServerSaveAt < 45000) return; // throttle 45s antar autosave
   _ujServerSaveInFlight = true;
   try {
     const answers = collectUjAnswers();
@@ -16008,7 +16024,7 @@ async function ujAutosaveServer() {
       bank_soal_id: _ujState.bankId || undefined,
       answers: filled,
       final: false,
-    }, { timeoutMs: 60000, retries: 2 });
+    }, { timeoutMs: 45000, retries: 1 });
     _ujLastServerSaveAt = Date.now();
   } catch (e) {
     console.warn('ujAutosaveServer', e);
@@ -16016,7 +16032,7 @@ async function ujAutosaveServer() {
     _ujServerSaveInFlight = false;
     if (_ujServerSaveQueued) {
       _ujServerSaveQueued = false;
-      setTimeout(() => { ujAutosaveServer().catch(() => {}); }, 3000);
+      setTimeout(() => { ujAutosaveServer().catch(() => {}); }, 5000);
     }
   }
 }
@@ -16024,45 +16040,19 @@ async function ujAutosaveServer() {
 /** Simpan + kumpulkan pakai antrean agar tidak bentrok request */
 async function ujSimpanWithLock(fn) {
   while (_ujServerSaveInFlight) {
-    await new Promise(r => setTimeout(r, 200));
+    await new Promise(r => setTimeout(r, 150));
   }
   _ujServerSaveInFlight = true;
   try {
     return await fn();
   } finally {
     _ujServerSaveInFlight = false;
+    if (_ujServerSaveQueued) {
+      _ujServerSaveQueued = false;
+      setTimeout(() => { ujAutosaveServer().catch(() => {}); }, 2000);
+    }
   }
 }
-
-async function ujSimpanJawabanKeServer(opts) {
-  const silent = !!(opts && opts.silent);
-  if (!_ujState?.ruangId) throw new Error('Sesi ujian tidak aktif');
-  if (_ujState.readonly) throw new Error('Ujian sudah dikumpulkan — tidak bisa diubah');
-  const answers = collectUjAnswers();
-  // Cadangan lokal dulu (jika server gagal / siswa tekan back)
-  ujSaveDraftLocal(answers);
-  const filled = ujCountFilled(answers);
-  if (!silent && filled === 0) {
-    throw new Error('Belum ada jawaban yang diisi');
-  }
-  const res = await apiCall('simpan_jawaban_ujian', {
-    ruang_id: _ujState.ruangId,
-    bank_soal_id: _ujState.bankId || undefined,
-    answers,
-  });
-  // Update state lokal agar konsisten
-  try {
-    const map = {};
-    answers.forEach((a) => { map[String(a.item_id)] = a.jawaban; });
-    _ujState.soal = (_ujState.soal || []).map((s) => ({
-      ...s,
-      jawaban: map[String(s.id)] != null ? map[String(s.id)] : s.jawaban,
-    }));
-  } catch (_) {}
-  return { res, filled, total: answers.length };
-}
-
-
 
 /* ===== Mode Anti-Curang Ujian ===== */
 let _ujAnti = {
@@ -16212,10 +16202,10 @@ async function ujOpenLembar(bankId, opts = {}) {
       _ujState.siswa?.nisn || sess?.user?.nisn || sess?.user?.kode || sess?.user?.identifier || ''
     ).replace(/\D/g, '');
 
-    // Stagger start: sebar 0–2.5 dtk agar 250 siswa tidak menembak Supabase bersamaan
+    // Stagger ringan (0–800ms) — cukup sebar beban, tidak terasa lag
     if (!forceReadonly) {
-      const stagger = Math.floor(Math.random() * 2500);
-      if (stagger > 80) await new Promise((r) => setTimeout(r, stagger));
+      const stagger = Math.floor(Math.random() * 800);
+      if (stagger > 40) await new Promise((r) => setTimeout(r, stagger));
     }
 
     // Jika hanya lihat (sudah Selesai), minta mode lihat agar backend tidak membuka lagi
@@ -16227,7 +16217,7 @@ async function ujOpenLembar(bankId, opts = {}) {
       mode: forceReadonly ? 'lihat' : 'kerjakan',
       readonly: forceReadonly ? true : false,
       hanya_lihat: forceReadonly ? true : false,
-    }, { timeoutMs: 60000, retries: 4 });
+    }, { timeoutMs: 45000, retries: 2 });
     const ruang = start.data || {};
     if (!ruang?.id) throw new Error('Gagal membuat/membuka sesi ujian');
 
@@ -16235,7 +16225,7 @@ async function ujOpenLembar(bankId, opts = {}) {
       bank_soal_id: bankId,
       ruang_id: ruang.id,
       mode: forceReadonly ? 'lihat' : undefined,
-    }, { timeoutMs: 60000, retries: 4 });
+    }, { timeoutMs: 45000, retries: 2 });
     const d = lembar.data || {};
     const statusRuang = String(ruang.status || d.status || d.ruang?.status || opts.status_siswa || '');
     const readonly = forceReadonly
@@ -22085,29 +22075,35 @@ document.getElementById('btnRuDetail')?.addEventListener('click', async () => {
 });
 
 document.getElementById('btnRuSinkron')?.addEventListener('click', async () => {
-  if (!await sisConfirm('Sinkronisasi skor → Nilai?\nRumus: (skor perolehan ÷ skor total soal) × 100')) return;
+  if (!await sisConfirm('Sinkronisasi skor ujian terpilih ke tabel Nilai?\n\nNilai = (skor ÷ total bobot soal) × 100.\nPastikan di Input Nilai memilih jenis & Ke yang sama dengan paket Bank Soal.')) return;
   try {
     const ids = getSelectedRuangIds();
-    if (!ids.length) { toast('Pilih minimal 1 baris', 'err'); return; }
+    if (!ids.length) { toast('Pilih minimal 1 siswa di tabel', 'err'); return; }
     const res = await apiCall('ruang_ujian_aksi', { aksi: 'sinkronisasi', ids });
-    const lines = [res.message || 'Selesai'];
-    if (res.sample?.length) {
-      lines.push('Detail: ' + res.sample.map(s => {
-        const fr = (s.skor_perolehan != null && s.skor_total != null)
-          ? ` (${s.skor_perolehan}/${s.skor_total} → ${s.nilai})`
-          : ` → ${s.nilai}`;
-        return `${s.nama || s.nisn}${fr}`;
-      }).join(' · '));
+    const msg = res.message || 'Selesai';
+    const extra = [];
+    if (Array.isArray(res.skipped) && res.skipped.length) {
+      extra.push('Dilewati:\n- ' + res.skipped.slice(0, 8).join('\n- '));
     }
-    if (res.skipped?.length) lines.push('Dilewati: ' + res.skipped.slice(0, 5).join('; '));
-    if (res.errors?.length) lines.push('Gagal: ' + res.errors.slice(0, 5).join('; '));
-    const ok = (res.synced || res.affected) > 0;
-    toast(lines[0], ok ? 'ok' : 'err');
-    if (typeof showBigPopup === 'function') {
-      showBigPopup(ok ? 'ok' : 'warn', 'Sinkronisasi Nilai', lines.map(x => escapeHtml(String(x))).join('<br>'), 9000);
+    if (Array.isArray(res.errors) && res.errors.length) {
+      extra.push('Gagal:\n- ' + res.errors.slice(0, 8).join('\n- '));
+    }
+    if (Array.isArray(res.sample) && res.sample.length) {
+      extra.push('Contoh tersimpan: ' + res.sample.map(s =>
+        (s.nama || s.nisn || '') + ' → ' + s.nilai + ' (' + (s.jenis || '') + ' Ke-' + (s.ke || '') + ')'
+      ).join('; '));
+    }
+    toast(msg, (res.synced || res.affected) ? 'ok' : 'err');
+    if (extra.length && typeof showBigPopup === 'function') {
+      showBigPopup((res.synced || res.affected) ? 'ok' : 'warn', 'Hasil Sinkronisasi', escapeHtml(msg) + '<br><br>' +
+        extra.map(t => escapeHtml(t)).join('<br>').replace(/\n/g, '<br>'), 6000);
+    } else if (extra.length) {
+      alert(msg + '\n\n' + extra.join('\n\n'));
     }
     await loadRuangUjianList();
-  } catch (e) { toast(errToText(e), 'err'); }
+  } catch (e) {
+    toast(errToText(e), 'err');
+  }
 });
 
 
