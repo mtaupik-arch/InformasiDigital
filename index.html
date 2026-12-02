@@ -5396,7 +5396,7 @@ async function apiCall(action, payload = {}, opts = {}) {
   const body = { action, ...payload, token: session?.token || null };
   const act = String(action || '');
   // Ujian / absensi massal: timeout lebih longgar + retry
-  const isHeavy = /ujian|jawaban|lembar|mulai_ujian|selesai_ujian|simpan_jawaban|list_ujian|bootstrap|list_absen|bank_soal|login/i.test(act);
+  const isHeavy = /jawaban|lembar|mulai_ujian|selesai_ujian|simpan_jawaban|list_ujian|bootstrap|list_absen|bank_soal|login/i.test(act) && !/^list_ruang_ujian$/i.test(act);
   const isUjianWrite = /simpan_jawaban|selesai_ujian|mulai_ujian|get_lembar|lapor_anti/i.test(act);
   const timeoutMs = opts.timeoutMs != null ? Number(opts.timeoutMs)
     : (isUjianWrite ? 90000 : (isHeavy ? 60000 : 25000));
@@ -19018,13 +19018,16 @@ async function loadRuangUjianList() {
   const tb = document.getElementById('tbodyRuangUjian');
   const meta = document.getElementById('bsRuMeta');
   if (tb) tb.innerHTML = '<tr><td colspan="10" class="bs-empty">Memuat…</td></tr>';
+  if (meta) meta.textContent = 'Memuat…';
   try {
-    // Satu request ringan; filter/cari dilakukan di client agar tidak lag
-    const res = await apiCall('list_ruang_ujian', { limit: 600 });
-    _bsRuRows = res.data || [];
+    // Timeout ketat + sedikit retry — jangan biarkan stuck "Memuat"
+    const res = await apiCall('list_ruang_ujian', { limit: 300 }, { timeoutMs: 12000, retries: 2 });
+    _bsRuRows = Array.isArray(res?.data) ? res.data : [];
     renderRuangUjianTable();
   } catch (e) {
-    if (tb) tb.innerHTML = `<tr><td colspan="10" class="bs-empty" style="color:#c62828">${escapeHtml(errToText(e))}</td></tr>`;
+    console.warn('loadRuangUjianList', e);
+    _bsRuRows = [];
+    if (tb) tb.innerHTML = `<tr><td colspan="10" class="bs-empty" style="color:#c62828">Gagal memuat: ${escapeHtml(errToText(e))}<br><button type="button" class="btn btn-outline btn-sm" onclick="loadRuangUjianList()">Coba lagi</button></td></tr>`;
     if (meta) meta.textContent = errToText(e);
   }
 }
@@ -19032,70 +19035,58 @@ async function loadRuangUjianList() {
 function renderRuangUjianTable() {
   const tb = document.getElementById('tbodyRuangUjian');
   const meta = document.getElementById('bsRuMeta');
+  if (!tb) return;
   const q = (document.getElementById('bsRuQ')?.value || '').toLowerCase().trim();
   const stf = (document.getElementById('bsRuFilterStatus')?.value || '').trim();
   const sess = (typeof getSession === 'function') ? getSession() : null;
   const isAdmin = !!(sess && sess.role === 'admin');
-  document.querySelectorAll('.ru-col-mapel').forEach(el => {
-    el.style.display = isAdmin ? '' : 'none';
-  });
-  let rows = _bsRuRows;
-  if (stf) {
-    rows = rows.filter(r => String(r.status || '').trim() === stf);
-  }
+  document.querySelectorAll('.ru-col-mapel').forEach(el => { el.style.display = isAdmin ? '' : 'none'; });
+
+  let rows = Array.isArray(_bsRuRows) ? _bsRuRows : [];
+  if (stf) rows = rows.filter(r => String(r.status || '').trim() === stf);
   if (q) {
     rows = rows.filter(r => {
-      const hay = `${r.nisn || ''} ${r.nama || ''} ${r.kelas || ''} ${r.mapel_nama || ''} ${r.judul || ''}`.toLowerCase();
+      const hay = `${r.nisn || ''} ${r.nama || ''} ${r.kelas || ''} ${r.mapel_nama || ''}`.toLowerCase();
       return hay.includes(q);
     });
   }
   if (meta) {
-    const nM = _bsRuRows.filter(r => String(r.status || '').trim() === 'Mengerjakan').length;
-    const nS = _bsRuRows.filter(r => String(r.status || '').trim() === 'Selesai').length;
-    meta.textContent = `${rows.length} ditampil · ${_bsRuRows.length} total · ${nM} mengerjakan · ${nS} selesai`;
+    const nM = (_bsRuRows || []).filter(r => String(r.status || '').trim() === 'Mengerjakan').length;
+    const nS = (_bsRuRows || []).filter(r => String(r.status || '').trim() === 'Selesai').length;
+    meta.textContent = `${rows.length} ditampil · ${(_bsRuRows || []).length} total · ${nM} mengerjakan · ${nS} selesai`;
   }
   const colSpan = isAdmin ? 10 : 9;
   if (!rows.length) {
-    if (tb) tb.innerHTML = '<tr><td colspan="' + colSpan + '" class="bs-empty">Belum ada data' + (stf ? ' (filter: ' + stf + ')' : '') + '.</td></tr>';
+    tb.innerHTML = `<tr><td colspan="${colSpan}" class="bs-empty">Belum ada data ruang ujian${stf ? ' (filter: ' + escapeHtml(stf) + ')' : ''}.</td></tr>`;
     return;
   }
-  // Batasi render DOM jika sangat banyak (sisa tetap di data, pakai filter/cari)
-  const MAX_RENDER = 400;
-  const view = rows.length > MAX_RENDER ? rows.slice(0, MAX_RENDER) : rows;
-  const extraNote = rows.length > MAX_RENDER
-    ? `<tr><td colspan="${colSpan}" class="bs-empty" style="color:#ef6c00">Menampilkan ${MAX_RENDER} dari ${rows.length} baris — ketik pencarian/filter untuk mempersempit.</td></tr>`
-    : '';
-  if (tb) {
-    tb.innerHTML = view.map((r, i) => {
-      const skor = r.skor != null && r.skor !== '' ? r.skor : '—';
-      const waktu = r.sisa_detik != null ? bsFmtWaktu(r.sisa_detik) : '—';
-      const nCur = r.anti_curang_count != null ? Number(r.anti_curang_count) : 0;
-      const curHtml = nCur > 0
-        ? `<span style="display:inline-block;background:#ffebee;color:#c62828;font-weight:800;font-size:12px;padding:2px 7px;border-radius:10px">${nCur}</span>`
-        : '<span style="color:#9e9e9e">0</span>';
-      let mapelCell = '';
-      if (isAdmin) {
-        const mapelLabel = r.mapel_nama || r.mapel_kode || '—';
-        const sub = [r.jenis, r.penilaian_ke != null ? ('Ke-' + r.penilaian_ke) : ''].filter(Boolean).join(' · ');
-        mapelCell = `<td class="ru-col-mapel" style="font-size:11px;line-height:1.2">
-          <div style="font-weight:700;color:#1a237e">${escapeHtml(String(mapelLabel))}</div>
-          ${sub ? `<div style="font-size:10px;color:#607d8b">${escapeHtml(sub)}</div>` : ''}
-        </td>`;
-      }
-      return `<tr>
-        <td style="text-align:center"><input type="checkbox" class="bs-ru-check" value="${escapeHtml(String(r.id))}" /></td>
-        <td class="col-no">${i + 1}</td>
-        <td style="font-variant-numeric:tabular-nums">${escapeHtml(r.nisn || '—')}</td>
-        <td style="font-weight:600">${escapeHtml(r.nama || '—')}</td>
-        <td>${escapeHtml(r.kelas || '—')}</td>
-        ${mapelCell}
-        <td>${bsRuStatusPill(r.status)}</td>
-        <td style="text-align:center">${curHtml}</td>
-        <td style="font-variant-numeric:tabular-nums;font-weight:600">${escapeHtml(String(waktu))}</td>
-        <td style="text-align:center;font-weight:800">${escapeHtml(String(skor))}</td>
-      </tr>`;
-    }).join('') + extraNote;
-  }
+  const MAX_RENDER = 300;
+  const view = rows.slice(0, MAX_RENDER);
+  tb.innerHTML = view.map((r, i) => {
+    const skor = r.skor != null && r.skor !== '' ? r.skor : '—';
+    const waktu = r.sisa_detik != null ? bsFmtWaktu(r.sisa_detik) : '—';
+    const nCur = Number(r.anti_curang_count) || 0;
+    const curHtml = nCur > 0
+      ? `<span style="display:inline-block;background:#ffebee;color:#c62828;font-weight:800;font-size:12px;padding:2px 7px;border-radius:10px">${nCur}</span>`
+      : '<span style="color:#9e9e9e">0</span>';
+    const mapelCell = isAdmin
+      ? `<td class="ru-col-mapel" style="font-size:11px;font-weight:700;color:#1a237e">${escapeHtml(r.mapel_nama || '—')}</td>`
+      : '';
+    return `<tr>
+      <td style="text-align:center"><input type="checkbox" class="bs-ru-check" value="${escapeHtml(String(r.id))}" /></td>
+      <td class="col-no">${i + 1}</td>
+      <td style="font-variant-numeric:tabular-nums">${escapeHtml(r.nisn || '—')}</td>
+      <td style="font-weight:600">${escapeHtml(r.nama || '—')}</td>
+      <td>${escapeHtml(r.kelas || '—')}</td>
+      ${mapelCell}
+      <td>${bsRuStatusPill(r.status)}</td>
+      <td style="text-align:center">${curHtml}</td>
+      <td style="font-variant-numeric:tabular-nums;font-weight:600">${escapeHtml(String(waktu))}</td>
+      <td style="text-align:center;font-weight:800">${escapeHtml(String(skor))}</td>
+    </tr>`;
+  }).join('') + (rows.length > MAX_RENDER
+    ? `<tr><td colspan="${colSpan}" class="bs-empty" style="color:#ef6c00">Menampilkan ${MAX_RENDER}/${rows.length} — gunakan filter/cari.</td></tr>`
+    : '');
 }
 
 document.getElementById('btnBsRuReload')?.addEventListener('click', () => loadRuangUjianList());
