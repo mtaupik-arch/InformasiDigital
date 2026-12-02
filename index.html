@@ -5121,7 +5121,7 @@
     <!-- Panel Ruang Ujian -->
     <div id="bsPanelRuang" style="display:none">
       <p style="font-size:12px;color:#546e7a;margin:0 0 10px;line-height:1.4">
-        Daftar siswa yang <b>sedang mengerjakan</b> maupun yang sudah <b>Selesai</b>. Gunakan filter status / pencarian bila daftar panjang.
+        Daftar siswa yang sedang mengerjakan maupun sudah <b>Selesai</b>. Filter status / cari di client (cepat).
       </p>
       <div class="bs-toolbar">
         <input type="search" class="search-box" id="bsRuQ" placeholder="Cari NISN / nama / kelas…" />
@@ -5153,11 +5153,11 @@
               <th style="width:96px">NISN</th>
               <th>Nama</th>
               <th style="width:72px">Kelas</th>
-              <th class="ru-col-mapel" style="min-width:110px;display:none" title="Mapel / paket ujian (hanya Admin)">Mapel</th>
+              <th class="ru-col-mapel" style="min-width:100px;display:none" title="Mapel (Admin)">Mapel</th>
               <th style="width:88px">Status</th>
-              <th style="width:72px;text-align:center" title="Jumlah pelanggaran anti-curang">⚠ Curang</th>
-              <th style="width:88px">Sisa Waktu</th>
-              <th style="width:56px;text-align:center">Skor</th>
+              <th style="width:64px;text-align:center" title="Pelanggaran anti-curang">⚠</th>
+              <th style="width:80px">Sisa</th>
+              <th style="width:52px;text-align:center">Skor</th>
             </tr>
           </thead>
           <tbody id="tbodyRuangUjian">
@@ -18491,9 +18491,8 @@ function bsRuStatusPill(st) {
   const s = String(st || 'Mengerjakan').trim();
   let cls = 'mengerjakan';
   if (s === 'Selesai') cls = 'selesai';
-  else if (s === 'Timeout') cls = 'timeout';
+  else if (s === 'Timeout' || s === 'Menyelesaikan') cls = 'timeout';
   else if (s === 'Dikunci') cls = 'dikunci';
-  else if (s === 'Menyelesaikan') cls = 'timeout';
   return `<span class="bs-ru-status ${cls}">${escapeHtml(s)}</span>`;
 }
 
@@ -19020,14 +19019,8 @@ async function loadRuangUjianList() {
   const meta = document.getElementById('bsRuMeta');
   if (tb) tb.innerHTML = '<tr><td colspan="10" class="bs-empty">Memuat…</td></tr>';
   try {
-    const stf = document.getElementById('bsRuFilterStatus')?.value || '';
-    const q = document.getElementById('bsRuQ')?.value || '';
-    // Kirim filter ke API agar data Selesai tidak terdorong limit baris aktif
-    const res = await apiCall('list_ruang_ujian', {
-      status: stf || undefined,
-      q: q || undefined,
-      limit: 2000,
-    });
+    // Satu request ringan; filter/cari dilakukan di client agar tidak lag
+    const res = await apiCall('list_ruang_ujian', { limit: 600 });
     _bsRuRows = res.data || [];
     renderRuangUjianTable();
   } catch (e) {
@@ -19046,13 +19039,13 @@ function renderRuangUjianTable() {
   document.querySelectorAll('.ru-col-mapel').forEach(el => {
     el.style.display = isAdmin ? '' : 'none';
   });
-  let rows = _bsRuRows.slice();
+  let rows = _bsRuRows;
   if (stf) {
     rows = rows.filter(r => String(r.status || '').trim() === stf);
   }
   if (q) {
     rows = rows.filter(r => {
-      const hay = `${r.nisn || ''} ${r.nama || ''} ${r.kelas || ''} ${r.mapel_nama || ''} ${r.mapel_kode || ''} ${r.judul || ''} ${r.jenis || ''} ${r.status || ''}`.toLowerCase();
+      const hay = `${r.nisn || ''} ${r.nama || ''} ${r.kelas || ''} ${r.mapel_nama || ''} ${r.judul || ''}`.toLowerCase();
       return hay.includes(q);
     });
   }
@@ -19063,24 +19056,28 @@ function renderRuangUjianTable() {
   }
   const colSpan = isAdmin ? 10 : 9;
   if (!rows.length) {
-    if (tb) tb.innerHTML = '<tr><td colspan="' + colSpan + '" class="bs-empty">Belum ada siswa di ruang ujian' + (stf ? ' dengan status ' + stf : '') + '.</td></tr>';
+    if (tb) tb.innerHTML = '<tr><td colspan="' + colSpan + '" class="bs-empty">Belum ada data' + (stf ? ' (filter: ' + stf + ')' : '') + '.</td></tr>';
     return;
   }
+  // Batasi render DOM jika sangat banyak (sisa tetap di data, pakai filter/cari)
+  const MAX_RENDER = 400;
+  const view = rows.length > MAX_RENDER ? rows.slice(0, MAX_RENDER) : rows;
+  const extraNote = rows.length > MAX_RENDER
+    ? `<tr><td colspan="${colSpan}" class="bs-empty" style="color:#ef6c00">Menampilkan ${MAX_RENDER} dari ${rows.length} baris — ketik pencarian/filter untuk mempersempit.</td></tr>`
+    : '';
   if (tb) {
-    tb.innerHTML = rows.map((r, i) => {
+    tb.innerHTML = view.map((r, i) => {
       const skor = r.skor != null && r.skor !== '' ? r.skor : '—';
-      const waktu = r.sisa_detik != null ? bsFmtWaktu(r.sisa_detik) : (r.waktu_label || '—');
+      const waktu = r.sisa_detik != null ? bsFmtWaktu(r.sisa_detik) : '—';
       const nCur = r.anti_curang_count != null ? Number(r.anti_curang_count) : 0;
-      const logN = Array.isArray(r.anti_curang_log) ? r.anti_curang_log.length : 0;
       const curHtml = nCur > 0
-        ? `<span style="display:inline-block;background:#ffebee;color:#c62828;font-weight:800;font-size:12px;padding:2px 8px;border-radius:10px" title="${escapeHtml(String(logN))} log pelanggaran">${nCur}</span>`
+        ? `<span style="display:inline-block;background:#ffebee;color:#c62828;font-weight:800;font-size:12px;padding:2px 7px;border-radius:10px">${nCur}</span>`
         : '<span style="color:#9e9e9e">0</span>';
       let mapelCell = '';
       if (isAdmin) {
-        const mapelLabel = (r.mapel_nama || r.mapel_kode || '—');
+        const mapelLabel = r.mapel_nama || r.mapel_kode || '—';
         const sub = [r.jenis, r.penilaian_ke != null ? ('Ke-' + r.penilaian_ke) : ''].filter(Boolean).join(' · ');
-        const title = [r.judul, r.mapel_kode, r.jenis].filter(Boolean).join(' · ');
-        mapelCell = `<td class="ru-col-mapel" style="font-size:11px;line-height:1.25" title="${escapeHtml(title || '')}">
+        mapelCell = `<td class="ru-col-mapel" style="font-size:11px;line-height:1.2">
           <div style="font-weight:700;color:#1a237e">${escapeHtml(String(mapelLabel))}</div>
           ${sub ? `<div style="font-size:10px;color:#607d8b">${escapeHtml(sub)}</div>` : ''}
         </td>`;
@@ -19097,17 +19094,13 @@ function renderRuangUjianTable() {
         <td style="font-variant-numeric:tabular-nums;font-weight:600">${escapeHtml(String(waktu))}</td>
         <td style="text-align:center;font-weight:800">${escapeHtml(String(skor))}</td>
       </tr>`;
-    }).join('');
+    }).join('') + extraNote;
   }
 }
 
 document.getElementById('btnBsRuReload')?.addEventListener('click', () => loadRuangUjianList());
-let _bsRuQTimer = null;
-document.getElementById('bsRuQ')?.addEventListener('input', () => {
-  clearTimeout(_bsRuQTimer);
-  _bsRuQTimer = setTimeout(() => loadRuangUjianList(), 350);
-});
-document.getElementById('bsRuFilterStatus')?.addEventListener('change', () => loadRuangUjianList());
+document.getElementById('bsRuQ')?.addEventListener('input', () => renderRuangUjianTable());
+document.getElementById('bsRuFilterStatus')?.addEventListener('change', () => renderRuangUjianTable());
 
 
 
