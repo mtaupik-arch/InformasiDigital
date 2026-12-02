@@ -1838,6 +1838,13 @@
   .nilai-katrol-box .nk-hint {
     font-size: 10px; color: #78909c; font-family: monospace;
   }
+  .nilai-katrol-box .nk-nmin {
+    font-size: 12px; font-weight: 800; color: #c62828;
+    background: #ffebee; border: 1px solid #ef9a9a; border-radius: 6px;
+    padding: 4px 10px; white-space: nowrap;
+  }
+  .nilai-table .col-hadir { min-width: 56px; text-align: center; font-weight: 700; font-size: 11px; }
+  .nilai-table thead th.col-hadir { background: #e3f2fd !important; color: #1565c0 !important; }
 
   /* ===== REKAP DATA ABSENSI ===== */
   .rekap-page-title { font-size:20px; font-weight:800; color:#1a237e; margin-bottom:14px; }
@@ -4002,7 +4009,7 @@
     <div class="data-card nilai-panel" id="nilaiPanelDaftar" style="padding:12px;display:none">
       <div class="crud-toolbar" style="margin-bottom:10px;flex-wrap:wrap;gap:8px;align-items:center">
         <button type="button" class="btn btn-outline btn-sm" id="btnNilaiExportDaftar">⬇️ Export Excel</button>
-        <div class="nilai-katrol-box" title="Katrol nilai: ((NR + M1×NM) / (1+M1))">
+        <div class="nilai-katrol-box" title="Katrol nilai: ((NR + M1×NM) / (1+M1)) × (%Hadir/100)">
           <span class="nk-label">KATROL</span>
           <label class="nk-field">
             <span>NM</span>
@@ -4012,10 +4019,11 @@
             <span>M1</span>
             <span class="nk-stepper">
               <button type="button" id="btnKatrolM1Up" title="+0,25">▲</button>
-              <input type="number" id="nilaiKatrolM1" min="0" max="50" step="0.25" value="0" title="Bobot katrol (naik/turun 0,25)" />
+              <input type="number" id="nilaiKatrolM1" min="0" max="1000" step="0.25" value="0" title="Bobot katrol (naik/turun 0,25; maks 1000)" />
               <button type="button" id="btnKatrolM1Down" title="-0,25">▼</button>
             </span>
           </label>
+          <span class="nk-nmin" id="nilaiKatrolNMin" title="Nilai terkecil pada kolom KATROL di daftar ini (sudah ×%Hadir)">N-Min saat ini = —</span>
           <span class="nk-hint" id="nilaiKatrolHint">((NR+M1×NM)/(1+M1))×(%HADIR/100)</span>
         </div>
         <span class="spacer"></span>
@@ -5144,6 +5152,7 @@
               <th style="width:96px">NISN</th>
               <th>Nama</th>
               <th style="width:72px">Kelas</th>
+              <th class="ru-col-mapel" style="min-width:110px;display:none" title="Mapel / paket ujian (hanya Admin)">Mapel</th>
               <th style="width:88px">Status</th>
               <th style="width:72px;text-align:center" title="Jumlah pelanggaran anti-curang">⚠ Curang</th>
               <th style="width:88px">Sisa Waktu</th>
@@ -5151,7 +5160,7 @@
             </tr>
           </thead>
           <tbody id="tbodyRuangUjian">
-            <tr><td colspan="9" class="bs-empty">Memuat…</td></tr>
+            <tr><td colspan="10" class="bs-empty">Memuat…</td></tr>
           </tbody>
         </table>
       </div>
@@ -5335,7 +5344,7 @@
 
 <!-- ================= FOOTER ================= -->
 <footer class="footer">
-  &copy; 2025 <b>SMP NEGERI 1 SOBANG</b> — Sistem Informasi Sekolah
+  &copy; 2026 <b>SMP NEGERI 1 SOBANG</b> — M Taupik M
 </footer>
 
 <script>
@@ -5354,7 +5363,7 @@ const API_FN_URL = SUPABASE_URL + '/functions/v1/api';
    Siap beban ujian ~250 siswa (cegah thundering herd ke Supabase)
    ============================================================ */
 const _apiQueue = {
-  maxConcurrent: 3,
+  maxConcurrent: 2,
   active: 0,
   waiters: [],
   async acquire() {
@@ -6060,24 +6069,30 @@ async function doLogin() {
   btnDoLogin.textContent = 'Memverifikasi…';
 
   try {
-    // Login dengan retry — server sering sibuk saat banyak siswa re-login
+    // Login: coba /login lalu fallback api session_login (lebih tahan overload)
     let res = null;
     let data = {};
     let lastLoginErr = null;
-    for (let attempt = 1; attempt <= 5; attempt++) {
+    const endpoints = [
+      { url: LOGIN_FN_URL, body: { identifier: id }, label: 'login' },
+      { url: API_FN_URL, body: { action: 'session_login', identifier: id }, label: 'api' },
+      { url: API_FN_URL, body: { action: 'login_ringan', identifier: id }, label: 'api2' },
+    ];
+    outer: for (let attempt = 1; attempt <= 6; attempt++) {
+      const ep = endpoints[(attempt - 1) % endpoints.length];
       try {
-        btnDoLogin.textContent = attempt === 1 ? 'Memverifikasi…' : ('Mencoba lagi (' + attempt + '/5)…');
+        btnDoLogin.textContent = attempt === 1 ? 'Memverifikasi…' : ('Mencoba lagi (' + attempt + '/6)…');
         const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        const timer = ctrl ? setTimeout(() => ctrl.abort(), 45000) : null;
+        const timer = ctrl ? setTimeout(() => ctrl.abort(), 30000) : null;
         try {
-          res = await fetch(LOGIN_FN_URL, {
+          res = await fetch(ep.url, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
               'Authorization': 'Bearer ' + SUPABASE_ANON_KEY,
               'apikey': SUPABASE_ANON_KEY,
             },
-            body: JSON.stringify({ identifier: id }),
+            body: JSON.stringify(ep.body),
             signal: ctrl ? ctrl.signal : undefined,
           });
         } finally {
@@ -6085,41 +6100,43 @@ async function doLogin() {
         }
         try { data = await res.json(); } catch (_) {
           data = {};
-          if (attempt < 5) {
-            await new Promise((r) => setTimeout(r, 600 * attempt * attempt));
-            continue;
-          }
-          showLoginError('Server tidak mengembalikan JSON. Coba beberapa detik lagi.');
-          return;
-        }
-        // Overload / 5xx → retry
-        if ((res.status === 429 || res.status === 502 || res.status === 503 || res.status === 504 || res.status >= 500) && attempt < 5) {
-          await new Promise((r) => setTimeout(r, 800 * attempt * attempt));
+          lastLoginErr = new Error('non-JSON ' + (res && res.status));
+          await new Promise((r) => setTimeout(r, 500 * attempt));
           continue;
         }
-        break;
+        const ok = res.ok && (data.success === true || data.status === 'success') && data.token;
+        if (ok) {
+          data.success = true;
+          break outer;
+        }
+        // kredensial salah → jangan retry berulang
+        if (res.status === 401 || res.status === 404 || res.status === 403) {
+          break outer;
+        }
+        // overload
+        if (res.status === 429 || res.status === 502 || res.status === 503 || res.status === 504 || res.status === 546 || res.status >= 500) {
+          await new Promise((r) => setTimeout(r, 700 * attempt * attempt));
+          continue;
+        }
+        // respon error lain: coba endpoint berikutnya
+        await new Promise((r) => setTimeout(r, 400 * attempt));
       } catch (netErr) {
         lastLoginErr = netErr;
-        if (attempt < 5) {
-          await new Promise((r) => setTimeout(r, 800 * attempt * attempt));
-          continue;
-        }
-        showLoginError('Server sibuk / timeout. Tunggu 10–20 detik lalu coba login lagi.');
-        return;
+        await new Promise((r) => setTimeout(r, 700 * attempt * attempt));
       }
     }
 
-    if (!res || !res.ok || !data.success) {
+    if (!res || !data.token || !(data.success === true || data.status === 'success')) {
       const detail = data.error || data.message || (res ? ('HTTP ' + res.status) : 'Tidak ada respons');
-      // Pesan ramah saat lag
-      if (/timeout|abort|failed to fetch|network|503|502|429/i.test(String(detail))) {
-        showLoginError('Server sedang padat. Tunggu sebentar lalu coba lagi.');
+      if (/timeout|abort|failed to fetch|network|503|502|429|546|non-JSON/i.test(String(detail) + String(lastLoginErr && lastLoginErr.message))) {
+        showLoginError('Server sedang padat. Tunggu 15–30 detik, lalu coba login lagi (jangan spam klik).');
       } else {
         showLoginError(detail);
       }
       console.error('Login response:', res && res.status, data, lastLoginErr);
       return;
     }
+    data.success = true;
 
     const session = {
       token: data.token,
@@ -6281,10 +6298,7 @@ document.getElementById('btnLogout').addEventListener('click', async (e) => {
 navigate('dashboard');
   tutupSidebar();
   showBigPopup('ok', 'Logout Berhasil', 'Anda telah keluar dari sistem.<br>Silakan login kembali untuk mengakses fitur.', 2800);
-  // Muat ulang data publik (struktur, jumlah) tanpa sesi
-  try {
-    await refreshStoreFromDb();
-  } catch (_) {}
+  // Jangan bootstrap penuh saat logout (beban server) — cukup render cache
   try {
     if (typeof renderDashboard === 'function') await renderDashboard();
   } catch (_) {}
@@ -11936,6 +11950,7 @@ function getNilaiKatrolParams() {
   let m1 = Number(document.getElementById('nilaiKatrolM1')?.value);
   let nm = Number(document.getElementById('nilaiKatrolNM')?.value);
   if (!Number.isFinite(m1) || m1 < 0) m1 = 0;
+  if (m1 > 1000) m1 = 1000;
   if (!Number.isFinite(nm)) nm = 100;
   if (nm < 0) nm = 0;
   if (nm > 100) nm = 100;
@@ -11945,10 +11960,11 @@ function getNilaiKatrolParams() {
 }
 
 /**
- * Rumus KATROL: (NR + M1×NM) / (1 + M1)
- * M1=0 → sama dengan NR; M1 naik → ditarik ke NM (nilai maks yang diinginkan)
+ * Rumus KATROL: ((NR + M1×NM) / (1 + M1)) × (%HADIR / 100)
+ * M1=0 → NR×(%HADIR/100); M1 naik → ditarik ke NM lalu × kehadiran.
+ * hadirPersen 0–100; null/undefined → 100 (jangan nol-kan nilai jika data belum ada).
  */
-function hitungKatrol(nr, m1, nm) {
+function hitungKatrol(nr, m1, nm, hadirPersen) {
   if (nr == null || nr === '' || nr === '—') return null;
   const n = Number(nr);
   if (!Number.isFinite(n)) return null;
@@ -11957,8 +11973,17 @@ function hitungKatrol(nr, m1, nm) {
   if (!Number.isFinite(NM)) return null;
   const den = 1 + M1;
   if (den === 0) return n;
-  const raw = (n + M1 * NM) / den;
-  // batasi 0–100, 2 desimal
+  let raw = (n + M1 * NM) / den;
+  let pct = hadirPersen;
+  if (pct == null || pct === '' || pct === '—') {
+    pct = 100;
+  } else {
+    pct = Number(pct);
+    if (!Number.isFinite(pct)) pct = 100;
+  }
+  if (pct < 0) pct = 0;
+  if (pct > 100) pct = 100;
+  raw = raw * (pct / 100);
   return Math.round(Math.min(100, Math.max(0, raw)) * 100) / 100;
 }
 
@@ -11970,17 +11995,22 @@ function renderNilaiDaftar(payload) {
   const thead = document.getElementById('theadNilaiDaftar');
   const tb = document.getElementById('tbodyNilaiDaftar');
   const cnt = document.getElementById('nilaiDaftarCount');
+  const nminEl = document.getElementById('nilaiKatrolNMin');
   if (!thead || !tb) return;
   if (cnt) cnt.textContent = (rows.length || 0) + ' siswa';
   const { m1, nm } = getNilaiKatrolParams();
   const colHeads = columns.map(c => `<th class="col-score">${escapeHtml(c.key)}</th>`).join('');
   thead.innerHTML = `<tr>
     <th class="col-no">No</th><th class="col-nisn">NISN</th><th class="col-nama">Nama</th><th class="col-lp">L/P</th>
-    ${colHeads}<th class="col-nr">NR</th><th class="col-katrol" title="(NR + M1×NM) / (1+M1)">KATROL</th></tr>`;
+    ${colHeads}<th class="col-nr">NR</th>
+    <th class="col-hadir" title="Persen kehadiran (sama logika Cek Syarat Naik/Lulus)">%Hadir</th>
+    <th class="col-katrol" title="((NR + M1×NM) / (1+M1)) × (%Hadir/100)">KATROL</th></tr>`;
   if (!rows.length) {
-    tb.innerHTML = `<tr class="empty-row"><td colspan="${6 + columns.length}">Tidak ada data.</td></tr>`;
+    tb.innerHTML = `<tr class="empty-row"><td colspan="${7 + columns.length}">Tidak ada data.</td></tr>`;
+    if (nminEl) nminEl.textContent = 'N-Min saat ini = —';
     return;
   }
+  let katMin = null;
   tb.innerHTML = rows.map((r, i) => {
     const cells = columns.map(c => {
       const v = r.scores?.[c.key];
@@ -11990,7 +12020,19 @@ function renderNilaiDaftar(payload) {
     const nr = r.nr != null ? (Math.round(Number(r.nr) * 100) / 100) : null;
     const nrDisp = nr != null ? nr : '—';
     const nrCls = nilaiScoreClass(nr);
-    const kat = hitungKatrol(nr, m1, nm);
+    let hadirPct = r.hadir_persen;
+    if (hadirPct != null && hadirPct !== '' && Number.isFinite(Number(hadirPct))) {
+      hadirPct = Math.round(Number(hadirPct) * 100) / 100;
+    } else {
+      hadirPct = null;
+    }
+    const hadirDisp = hadirPct != null ? (hadirPct + '%') : '—';
+    const hadirCls = hadirPct != null ? nilaiScoreClass(hadirPct) : '';
+    const kat = hitungKatrol(nr, m1, nm, hadirPct);
+    // N-Min = nilai terkecil di kolom KATROL (sudah ×%Hadir)
+    if (kat != null && Number.isFinite(kat)) {
+      if (katMin == null || kat < katMin) katMin = kat;
+    }
     const katDisp = kat != null ? kat : '—';
     const katCls = nilaiScoreClass(kat);
     return `<tr>
@@ -12000,9 +12042,18 @@ function renderNilaiDaftar(payload) {
       <td class="col-lp">${escapeHtml(lpLabel(r.jenis_kelamin))}</td>
       ${cells}
       <td class="col-nr ${nrCls}">${escapeHtml(String(nrDisp))}</td>
-      <td class="col-katrol ${katCls}">${escapeHtml(String(katDisp))}</td>
+      <td class="col-hadir ${hadirCls}" title="Persen kehadiran">${escapeHtml(String(hadirDisp))}</td>
+      <td class="col-katrol ${katCls}" title="((NR+M1×NM)/(1+M1))×(%Hadir/100)">${escapeHtml(String(katDisp))}</td>
     </tr>`;
   }).join('');
+  if (nminEl) {
+    nminEl.textContent = katMin != null
+      ? ('N-Min saat ini = ' + katMin)
+      : 'N-Min saat ini = —';
+    nminEl.title = katMin != null
+      ? ('Nilai terkecil di kolom KATROL = ' + katMin + ' (sudah dikali %Hadir)')
+      : 'Nilai terkecil pada kolom KATROL di daftar ini';
+  }
 }
 
 function refreshNilaiKatrolColumn() {
@@ -12318,7 +12369,7 @@ function stepNilaiKatrolM1(delta) {
   if (!Number.isFinite(v)) v = 0;
   v = Math.round((v + delta) * 4) / 4;
   if (v < 0) v = 0;
-  if (v > 50) v = 50;
+  if (v > 1000) v = 1000;
   inp.value = String(v);
   refreshNilaiKatrolColumn();
 }
@@ -12330,7 +12381,7 @@ document.getElementById('nilaiKatrolM1')?.addEventListener('change', () => {
     let v = Number(inp.value);
     if (!Number.isFinite(v) || v < 0) v = 0;
     v = Math.round(v * 4) / 4;
-    if (v > 50) v = 50;
+    if (v > 1000) v = 1000;
     inp.value = String(v);
   }
   refreshNilaiKatrolColumn();
@@ -18965,13 +19016,13 @@ async function saveBankSoalHook() {
 async function loadRuangUjianList() {
   const tb = document.getElementById('tbodyRuangUjian');
   const meta = document.getElementById('bsRuMeta');
-  if (tb) tb.innerHTML = '<tr><td colspan="8" class="bs-empty">Memuat…</td></tr>';
+  if (tb) tb.innerHTML = '<tr><td colspan="10" class="bs-empty">Memuat…</td></tr>';
   try {
     const res = await apiCall('list_ruang_ujian', {});
     _bsRuRows = res.data || [];
     renderRuangUjianTable();
   } catch (e) {
-    if (tb) tb.innerHTML = `<tr><td colspan="7" class="bs-empty" style="color:#c62828">${escapeHtml(errToText(e))}</td></tr>`;
+    if (tb) tb.innerHTML = `<tr><td colspan="10" class="bs-empty" style="color:#c62828">${escapeHtml(errToText(e))}</td></tr>`;
     if (meta) meta.textContent = errToText(e);
   }
 }
@@ -18981,11 +19032,17 @@ function renderRuangUjianTable() {
   const meta = document.getElementById('bsRuMeta');
   const q = (document.getElementById('bsRuQ')?.value || '').toLowerCase().trim();
   const stf = document.getElementById('bsRuFilterStatus')?.value || '';
+  const sess = (typeof getSession === 'function') ? getSession() : null;
+  const isAdmin = !!(sess && sess.role === 'admin');
+  // Kolom Mapel hanya untuk Admin
+  document.querySelectorAll('.ru-col-mapel').forEach(el => {
+    el.style.display = isAdmin ? '' : 'none';
+  });
   let rows = _bsRuRows.slice();
   if (stf) rows = rows.filter(r => String(r.status || '') === stf);
   if (q) {
     rows = rows.filter(r => {
-      const hay = `${r.nisn || ''} ${r.nama || ''} ${r.kelas || ''}`.toLowerCase();
+      const hay = `${r.nisn || ''} ${r.nama || ''} ${r.kelas || ''} ${r.mapel_nama || ''} ${r.mapel_kode || ''} ${r.judul || ''} ${r.jenis || ''}`.toLowerCase();
       return hay.includes(q);
     });
   }
@@ -18993,8 +19050,9 @@ function renderRuangUjianTable() {
     const nM = _bsRuRows.filter(r => r.status === 'Mengerjakan').length;
     meta.textContent = `${rows.length} ditampil · ${_bsRuRows.length} total · ${nM} sedang mengerjakan`;
   }
+  const colSpan = isAdmin ? 10 : 9;
   if (!rows.length) {
-    if (tb) tb.innerHTML = '<tr><td colspan="9" class="bs-empty">Belum ada siswa di ruang ujian.</td></tr>';
+    if (tb) tb.innerHTML = '<tr><td colspan="' + colSpan + '" class="bs-empty">Belum ada siswa di ruang ujian.</td></tr>';
     return;
   }
   if (tb) {
@@ -19006,12 +19064,24 @@ function renderRuangUjianTable() {
       const curHtml = nCur > 0
         ? `<span style="display:inline-block;background:#ffebee;color:#c62828;font-weight:800;font-size:12px;padding:2px 8px;border-radius:10px" title="${escapeHtml(String(logN))} log pelanggaran">${nCur}</span>`
         : '<span style="color:#9e9e9e">0</span>';
+      // Mapel: nama + jenis/ke (opsional) + judul paket di title
+      let mapelCell = '';
+      if (isAdmin) {
+        const mapelLabel = (r.mapel_nama || r.mapel_kode || '—');
+        const sub = [r.jenis, r.penilaian_ke != null ? ('Ke-' + r.penilaian_ke) : ''].filter(Boolean).join(' · ');
+        const title = [r.judul, r.mapel_kode, r.jenis].filter(Boolean).join(' · ');
+        mapelCell = `<td class="ru-col-mapel" style="font-size:11px;line-height:1.25" title="${escapeHtml(title || '')}">
+          <div style="font-weight:700;color:#1a237e">${escapeHtml(String(mapelLabel))}</div>
+          ${sub ? `<div style="font-size:10px;color:#607d8b">${escapeHtml(sub)}</div>` : ''}
+        </td>`;
+      }
       return `<tr>
         <td style="text-align:center"><input type="checkbox" class="bs-ru-check" value="${escapeHtml(String(r.id))}" /></td>
         <td class="col-no">${i + 1}</td>
         <td style="font-variant-numeric:tabular-nums">${escapeHtml(r.nisn || '—')}</td>
         <td style="font-weight:600">${escapeHtml(r.nama || '—')}</td>
         <td>${escapeHtml(r.kelas || '—')}</td>
+        ${mapelCell}
         <td>${bsRuStatusPill(r.status)}</td>
         <td style="text-align:center">${curHtml}</td>
         <td style="font-variant-numeric:tabular-nums;font-weight:600">${escapeHtml(String(waktu))}</td>
