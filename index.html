@@ -5132,6 +5132,17 @@
           <option value="Timeout">Timeout</option>
           <option value="Dikunci">Dikunci (anti-curang)</option>
         </select>
+        <select id="bsRuFilterMapel" title="Filter mapel (Admin)" style="display:none;padding:6px 8px;border:1px solid #d0d7e2;border-radius:3px;font-size:11px;max-width:160px">
+          <option value="">Semua mapel</option>
+        </select>
+        <select id="bsRuPageSize" title="Baris per halaman" style="padding:6px 8px;border:1px solid #d0d7e2;border-radius:3px;font-size:11px">
+          <option value="100">100/hlm</option>
+          <option value="200" selected>200/hlm</option>
+          <option value="500">500/hlm</option>
+          <option value="0">Semua</option>
+        </select>
+        <button type="button" class="btn btn-outline btn-sm" id="btnBsRuPrev" title="Halaman sebelumnya">‹</button>
+        <button type="button" class="btn btn-outline btn-sm" id="btnBsRuNext" title="Halaman berikutnya">›</button>
         <button type="button" class="btn btn-outline btn-sm" id="btnBsRuReload">↻</button>
       </div>
       <div class="bs-ru-toolbar" id="bsRuActions">
@@ -18525,7 +18536,10 @@ document.getElementById('bsTabs')?.addEventListener('click', async (e) => {
   if (!btn) return;
   const tab = btn.getAttribute('data-bs-tab');
   switchBsTab(tab);
-  if (tab === 'ruang') loadRuangUjianList();
+  if (tab === 'ruang') {
+    try { fillBsRuMapelFilter(); } catch (_) {}
+    loadRuangUjianList();
+  }
   else loadBankSoalList();
 });
 
@@ -19002,16 +19016,65 @@ async function saveBankSoalHook() {
 })();
 
 /* Ruang Ujian */
+let _bsRuPage = 1;
+let _bsRuTruncated = false;
+let _bsRuServerTotal = 0;
+
+function fillBsRuMapelFilter() {
+  const sel = document.getElementById('bsRuFilterMapel');
+  if (!sel) return;
+  const sess = typeof getSession === 'function' ? getSession() : null;
+  const isAdmin = !!(sess && sess.role === 'admin');
+  sel.style.display = isAdmin ? '' : 'none';
+  if (!isAdmin) {
+    sel.value = '';
+    return;
+  }
+  const cur = sel.value || '';
+  const mapel = (store.mapel || []).filter(m => m.is_active !== false)
+    .slice()
+    .sort((a, b) => (a.urutan || 0) - (b.urutan || 0) || String(a.nama || '').localeCompare(String(b.nama || ''), 'id'));
+  // Sertakan mapel_id yang ada di data ruang tapi belum di master (opsional)
+  const fromData = new Map();
+  (_bsRuRows || []).forEach(r => {
+    if (r.mapel_id != null) fromData.set(String(r.mapel_id), true);
+  });
+  let html = '<option value="">Semua mapel</option>';
+  mapel.forEach(m => {
+    html += `<option value="${escapeHtml(String(m.id))}">${escapeHtml(m.nama || m.kode || m.id)}</option>`;
+  });
+  sel.innerHTML = html;
+  if (cur && [...sel.options].some(o => o.value === cur)) sel.value = cur;
+  else sel.value = '';
+}
+
 async function loadRuangUjianList() {
   const tb = document.getElementById('tbodyRuangUjian');
   const meta = document.getElementById('bsRuMeta');
-  if (tb) tb.innerHTML = '<tr><td colspan="8" class="bs-empty">Memuat…</td></tr>';
+  if (tb) tb.innerHTML = '<tr><td colspan="9" class="bs-empty">Memuat (hingga 3000 baris)…</td></tr>';
   try {
-    const res = await apiCall('list_ruang_ujian', {});
+    fillBsRuMapelFilter();
+    const stf = document.getElementById('bsRuFilterStatus')?.value || '';
+    const mapelId = document.getElementById('bsRuFilterMapel')?.value || '';
+    const sess = typeof getSession === 'function' ? getSession() : null;
+    const isAdmin = !!(sess && sess.role === 'admin');
+    // Ambil sampai 3000; filter status/mapel di server agar lebih ringan
+    const payload = { limit: 3000 };
+    if (stf) payload.status = stf;
+    if (isAdmin && mapelId) payload.mapel_id = mapelId;
+    const res = await apiCall('list_ruang_ujian', payload, { timeoutMs: 90000, retries: 1 });
     _bsRuRows = res.data || [];
+    _bsRuTruncated = !!res.truncated;
+    _bsRuServerTotal = Number(res.total) || _bsRuRows.length;
+    _bsRuPage = 1;
+    fillBsRuMapelFilter(); // refresh opsi setelah data masuk
+    if (isAdmin && mapelId) {
+      const sel = document.getElementById('bsRuFilterMapel');
+      if (sel) sel.value = mapelId;
+    }
     renderRuangUjianTable();
   } catch (e) {
-    if (tb) tb.innerHTML = `<tr><td colspan="7" class="bs-empty" style="color:#c62828">${escapeHtml(errToText(e))}</td></tr>`;
+    if (tb) tb.innerHTML = `<tr><td colspan="9" class="bs-empty" style="color:#c62828">${escapeHtml(errToText(e))}</td></tr>`;
     if (meta) meta.textContent = errToText(e);
   }
 }
@@ -19021,24 +19084,48 @@ function renderRuangUjianTable() {
   const meta = document.getElementById('bsRuMeta');
   const q = (document.getElementById('bsRuQ')?.value || '').toLowerCase().trim();
   const stf = document.getElementById('bsRuFilterStatus')?.value || '';
+  const mapelId = document.getElementById('bsRuFilterMapel')?.value || '';
+  const sess = typeof getSession === 'function' ? getSession() : null;
+  const isAdmin = !!(sess && sess.role === 'admin');
   let rows = _bsRuRows.slice();
   if (stf) rows = rows.filter(r => String(r.status || '') === stf);
+  // mapel: data sudah difilter server saat admin pilih mapel; saring lagi hanya yang mapel_id cocok ATAU mapel_id kosong (dari bank)
+  if (isAdmin && mapelId) {
+    rows = rows.filter(r => !r.mapel_id || String(r.mapel_id) === String(mapelId));
+  }
   if (q) {
     rows = rows.filter(r => {
       const hay = `${r.nisn || ''} ${r.nama || ''} ${r.kelas || ''}`.toLowerCase();
       return hay.includes(q);
     });
   }
+  const pageSizeRaw = Number(document.getElementById('bsRuPageSize')?.value);
+  const pageSize = Number.isFinite(pageSizeRaw) ? pageSizeRaw : 200;
+  const totalFiltered = rows.length;
+  let pageCount = 1;
+  let pageRows = rows;
+  let offset = 0;
+  if (pageSize > 0) {
+    pageCount = Math.max(1, Math.ceil(totalFiltered / pageSize));
+    if (_bsRuPage > pageCount) _bsRuPage = pageCount;
+    if (_bsRuPage < 1) _bsRuPage = 1;
+    offset = (_bsRuPage - 1) * pageSize;
+    pageRows = rows.slice(offset, offset + pageSize);
+  } else {
+    _bsRuPage = 1;
+    pageCount = 1;
+  }
   if (meta) {
     const nM = _bsRuRows.filter(r => r.status === 'Mengerjakan').length;
-    meta.textContent = `${rows.length} ditampil · ${_bsRuRows.length} total · ${nM} sedang mengerjakan`;
+    const trunc = _bsRuTruncated ? ' · ⚠ terpotong (batas server)' : '';
+    meta.textContent = `${pageRows.length} ditampil (hlm ${_bsRuPage}/${pageCount}) · ${totalFiltered} filter · ${_bsRuRows.length} dimuat · ${nM} mengerjakan${trunc}`;
   }
-  if (!rows.length) {
+  if (!totalFiltered) {
     if (tb) tb.innerHTML = '<tr><td colspan="9" class="bs-empty">Belum ada siswa di ruang ujian.</td></tr>';
     return;
   }
   if (tb) {
-    tb.innerHTML = rows.map((r, i) => {
+    tb.innerHTML = pageRows.map((r, i) => {
       const skor = r.skor != null && r.skor !== '' ? r.skor : '—';
       const waktu = r.sisa_detik != null ? bsFmtWaktu(r.sisa_detik) : (r.waktu_label || '—');
       const nCur = r.anti_curang_count != null ? Number(r.anti_curang_count) : 0;
@@ -19048,7 +19135,7 @@ function renderRuangUjianTable() {
         : '<span style="color:#9e9e9e">0</span>';
       return `<tr>
         <td style="text-align:center"><input type="checkbox" class="bs-ru-check" value="${escapeHtml(String(r.id))}" /></td>
-        <td class="col-no">${i + 1}</td>
+        <td class="col-no">${offset + i + 1}</td>
         <td style="font-variant-numeric:tabular-nums">${escapeHtml(r.nisn || '—')}</td>
         <td style="font-weight:600">${escapeHtml(r.nama || '—')}</td>
         <td>${escapeHtml(r.kelas || '—')}</td>
@@ -19062,8 +19149,25 @@ function renderRuangUjianTable() {
 }
 
 document.getElementById('btnBsRuReload')?.addEventListener('click', () => loadRuangUjianList());
-document.getElementById('bsRuQ')?.addEventListener('input', () => renderRuangUjianTable());
-document.getElementById('bsRuFilterStatus')?.addEventListener('change', () => renderRuangUjianTable());
+document.getElementById('bsRuQ')?.addEventListener('input', () => { _bsRuPage = 1; renderRuangUjianTable(); });
+document.getElementById('bsRuFilterStatus')?.addEventListener('change', () => {
+  _bsRuPage = 1;
+  // status ikut di-request ulang agar data >3000 bisa difokuskan
+  loadRuangUjianList();
+});
+document.getElementById('bsRuFilterMapel')?.addEventListener('change', () => {
+  _bsRuPage = 1;
+  // Admin: filter mapel di server + tampilan
+  loadRuangUjianList();
+});
+document.getElementById('bsRuPageSize')?.addEventListener('change', () => { _bsRuPage = 1; renderRuangUjianTable(); });
+document.getElementById('btnBsRuPrev')?.addEventListener('click', () => {
+  if (_bsRuPage > 1) { _bsRuPage--; renderRuangUjianTable(); }
+});
+document.getElementById('btnBsRuNext')?.addEventListener('click', () => {
+  _bsRuPage++;
+  renderRuangUjianTable();
+});
 
 
 
@@ -21892,12 +21996,54 @@ function stripHtmlToText(html) {
 }
 
 
+let _bsRuSelectAllFiltered = false;
+
+function getRuangFilteredRows() {
+  const q = (document.getElementById('bsRuQ')?.value || '').toLowerCase().trim();
+  const stf = document.getElementById('bsRuFilterStatus')?.value || '';
+  const mapelId = document.getElementById('bsRuFilterMapel')?.value || '';
+  const sess = typeof getSession === 'function' ? getSession() : null;
+  const isAdmin = !!(sess && sess.role === 'admin');
+  let rows = (_bsRuRows || []).slice();
+  if (stf) rows = rows.filter(r => String(r.status || '') === stf);
+  if (isAdmin && mapelId) {
+    rows = rows.filter(r => !r.mapel_id || String(r.mapel_id) === String(mapelId));
+  }
+  if (q) {
+    rows = rows.filter(r => {
+      const hay = `${r.nisn || ''} ${r.nama || ''} ${r.kelas || ''}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }
+  return rows;
+}
+
 function getSelectedRuangIds() {
+  // Jika "pilih semua filter" aktif → semua ID hasil filter (bisa ratusan/ribuan), bukan hanya halaman ini
+  if (_bsRuSelectAllFiltered) {
+    return getRuangFilteredRows().map(r => String(r.id)).filter(Boolean);
+  }
   return [...document.querySelectorAll('.bs-ru-check:checked')].map(c => c.value);
 }
 
 document.getElementById('bsRuCheckAll')?.addEventListener('change', async (e) => {
-  document.querySelectorAll('.bs-ru-check').forEach(c => { c.checked = !!e.target.checked; });
+  const on = !!e.target.checked;
+  document.querySelectorAll('.bs-ru-check').forEach(c => { c.checked = on; });
+  if (on) {
+    const n = getRuangFilteredRows().length;
+    if (n > 50) {
+      _bsRuSelectAllFiltered = await sisConfirm(
+        'Centang semua ' + n + ' baris hasil filter (semua halaman)?\n\nOK = semua filter · Batal = halaman ini saja'
+      );
+      if (!_bsRuSelectAllFiltered) {
+        // tetap halaman ini saja
+      }
+    } else {
+      _bsRuSelectAllFiltered = true;
+    }
+  } else {
+    _bsRuSelectAllFiltered = false;
+  }
 });
 
 async function runRuangAction(action, extra = {}) {
