@@ -22085,35 +22085,26 @@ document.getElementById('btnRuDetail')?.addEventListener('click', async () => {
 });
 
 document.getElementById('btnRuSinkron')?.addEventListener('click', async () => {
-  if (!await sisConfirm('Sinkronisasi skor ujian terpilih ke tabel Nilai?\n\nNilai = (skor ÷ total bobot soal) × 100.\nPastikan di Input Nilai memilih jenis & Ke yang sama dengan paket Bank Soal.')) return;
+  if (!await sisConfirm('Sinkronisasi skor → tabel Nilai?\nNilai = skor/total×100. Pilih jenis & Ke yang sama di Input Nilai.')) return;
   try {
     const ids = getSelectedRuangIds();
-    if (!ids.length) { toast('Pilih minimal 1 siswa di tabel', 'err'); return; }
+    if (!ids.length) { toast('Pilih minimal 1 baris', 'err'); return; }
     const res = await apiCall('ruang_ujian_aksi', { aksi: 'sinkronisasi', ids });
-    const msg = res.message || 'Selesai';
-    const extra = [];
-    if (Array.isArray(res.skipped) && res.skipped.length) {
-      extra.push('Dilewati:\n- ' + res.skipped.slice(0, 8).join('\n- '));
+    const lines = [res.message || 'Selesai'];
+    if (res.sample?.length) {
+      lines.push('Contoh: ' + res.sample.map(s =>
+        `${s.nama || s.nisn}: ${s.nilai} (${s.jenis} Ke-${s.ke})`
+      ).join(' · '));
     }
-    if (Array.isArray(res.errors) && res.errors.length) {
-      extra.push('Gagal:\n- ' + res.errors.slice(0, 8).join('\n- '));
-    }
-    if (Array.isArray(res.sample) && res.sample.length) {
-      extra.push('Contoh tersimpan: ' + res.sample.map(s =>
-        (s.nama || s.nisn || '') + ' → ' + s.nilai + ' (' + (s.jenis || '') + ' Ke-' + (s.ke || '') + ')'
-      ).join('; '));
-    }
-    toast(msg, (res.synced || res.affected) ? 'ok' : 'err');
-    if (extra.length && typeof showBigPopup === 'function') {
-      showBigPopup((res.synced || res.affected) ? 'ok' : 'warn', 'Hasil Sinkronisasi', escapeHtml(msg) + '<br><br>' +
-        extra.map(t => escapeHtml(t)).join('<br>').replace(/\n/g, '<br>'), 6000);
-    } else if (extra.length) {
-      alert(msg + '\n\n' + extra.join('\n\n'));
+    if (res.skipped?.length) lines.push('Dilewati: ' + res.skipped.slice(0, 5).join('; '));
+    if (res.errors?.length) lines.push('Gagal: ' + res.errors.slice(0, 5).join('; '));
+    const ok = (res.synced || res.affected) > 0;
+    toast(lines[0], ok ? 'ok' : 'err');
+    if (typeof showBigPopup === 'function') {
+      showBigPopup(ok ? 'ok' : 'warn', 'Sinkronisasi Nilai', lines.map(escapeHtml).join('<br>'), 8000);
     }
     await loadRuangUjianList();
-  } catch (e) {
-    toast(errToText(e), 'err');
-  }
+  } catch (e) { toast(errToText(e), 'err'); }
 });
 
 
