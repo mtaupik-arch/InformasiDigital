@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Server Maintenance</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        body {
+            background-color: #f4f6f9;
+            color: #333;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            text-align: center;
+            padding: 20px;
+        }
+        .container {
+            background: #ffffff;
+            padding: 40px 30px;
+            border-radius: 12px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+            max-width: 500px;
+            width: 100%;
+        }
+        .icon {
+            font-size: 60px;
+            margin-bottom: 20px;
+            animation: spin 4s linear infinite;
+            display: inline-block;
+        }
+        @keyframes spin {
+            100% { transform: rotate(360deg); }
+        }
+        h1 {
+            font-size: 24px;
+            color: #d9534f;
+            margin-bottom: 15px;
+        }
+        p {
+            font-size: 16px;
+            color: #666;
+            line-height: 1.6;
+            margin-bottom: 25px;
+        }
+        .timer-box {
+            background: #f8f9fa;
+            border: 1px solid #e9ecef;
+            padding: 15px;
+            border-radius: 8px;
+            font-weight: bold;
+            color: #2c3e50;
+            font-size: 18px;
+        }
+        .footer {
+            margin-top: 25px;
+            font-size: 13px;
+            color: #999;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <div class="icon">⚙️</div>
+        <h1>Server Sedang Dalam Perbaikan</h1>
+        <p>Mohon maaf atas ketidaknyamanannya. Sistem kami sedang melakukan pemeliharaan otomatis untuk meningkatkan performa layanan.</p>
+        
+        <div class="timer-box">
+            Estimasi selesai dalam: <span id="countdown">02:00:00</span>
+        </div>
+
+        <div class="footer">
+            &copy; 2026 Tim Teknis IT. Silakan coba beberapa saat lagi.
+        </div>
+    </div>
+
+    <script>
+        // Mengatur hitung mundur otomatis selama 2 jam (dalam detik)
+        let timeInSeconds = 2 * 60 * 60; 
+        const countdownEl = document.getElementById('countdown');
+
+        setInterval(() => {
+            if (timeInSeconds <= 0) {
+                countdownEl.textContent = "Segera Kembali Online";
+                return;
+            }
+            timeInSeconds--;
+            
+            let hours = Math.floor(timeInSeconds / 3600);
+            let minutes = Math.floor((timeInSeconds % 3600) / 60);
+            let seconds = timeInSeconds % 60;
+
+            hours = hours < 10 ? '0' + hours : hours;
+            minutes = minutes < 10 ? '0' + minutes : minutes;
+            seconds = seconds < 10 ? '0' + seconds : seconds;
+
+            countdownEl.textContent = `${hours}:${minutes}:${seconds}`;
+        }, 1000);
+    </script>
+
+</body>
+</html>
