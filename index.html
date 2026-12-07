@@ -13238,8 +13238,8 @@ function nsNilaiClass(v) {
 function renderNilaiSaya(payload) {
   const siswa = payload?.siswa || {};
   const rows = payload?.rows || [];
-  // Sembunyikan kolom input mentah (NH/TGS) — sudah digabung ke NRH
-  const HIDE_NS = new Set(['NH', 'TGS', 'TUGAS', 'PR', 'HARIAN']);
+  // Sembunyikan kolom input mentah (NH/TGS) dan NR_MURNI internal
+  const HIDE_NS = new Set(['NH', 'TGS', 'TUGAS', 'PR', 'HARIAN', 'NR_MURNI']);
   const cols = (payload?.columns || ['NRH', 'NR']).filter(c => !HIDE_NS.has(String(c).toUpperCase()));
   const bobot = payload?.bobot || {};
   const legend = payload?.legend || {};
@@ -13288,31 +13288,35 @@ function renderNilaiSaya(payload) {
     }).join('');
   }
 
-  // legend dinamis
+  // legend dinamis + info kehadiran
   const leg = document.getElementById('nsLegend');
   if (leg) {
     const labels = {
-      NRH: 'Rerata Nilai Harian',
+      NRH: 'Rerata Nilai Harian (NH + Tugas)',
       NH: 'Nilai Harian',
       TGS: 'Tugas',
       PTS: 'Penilaian Tengah Semester',
       ASAS: 'Asesmen Akhir Semester',
       ASAJ: 'Asesmen Akhir Jenjang',
       ASAT: 'Asesmen Akhir Tahun',
-      NR: 'Nilai Rapor (tertimbang)',
+      PAS: 'Penilaian Akhir Semester',
+      NR: 'Nilai Rapor (tertimbang × kehadiran)',
     };
-    const lines = cols.filter(c => c !== 'NR').map(c =>
+    const lines = cols.filter(c => c !== 'NR' && c !== 'NR_MURNI').map(c =>
       `<div><b>${escapeHtml(c)}</b> = ${escapeHtml(labels[c] || c)}${bobot[c] != null && bobot[c] !== '' ? ` · bobot <code>${bobot[c]}%</code>` : ''}</div>`
     );
-    lines.push(`<div><b>NR</b> = Nilai Rapor (tertimbang dari bobot jenis penilaian)</div>`);
-    // contoh rumus
-    const bobotParts = cols.filter(c => c !== 'NR' && Number(bobot[c]) > 0)
+    const hadirPct = payload?.hadir_persen != null ? Number(payload.hadir_persen) : null;
+    const hadirStr = hadirPct != null && !isNaN(hadirPct) ? hadirPct.toFixed(2) + '%' : '—';
+    lines.push(`<div><b>NR</b> = Nilai Rapor tertimbang × persentase kehadiran</div>`);
+    const bobotParts = cols.filter(c => c !== 'NR' && c !== 'NR_MURNI' && Number(bobot[c]) > 0)
       .map(c => `${bobot[c]}% × ${c}`);
     if (bobotParts.length) {
-      lines.push(`<div style="margin-top:6px;color:#666">Rumus: <code>NR = ${bobotParts.join(' + ')}</code> (dibagi total bobot jika ≠ 100)</div>`);
-    } else {
-      lines.push(`<div style="margin-top:6px;color:#666">Kolom muncul dinamis sesuai penilaian yang sudah diisi. Default: <code>NRH</code> &amp; <code>NR</code>.</div>`);
+      lines.push(`<div style="margin-top:6px;color:#666">Rumus: <code>NR = (${bobotParts.join(' + ')}) × Kehadiran%</code></div>`);
     }
+    lines.push(`<div style="margin-top:6px;padding:6px 8px;background:#eef0ff;border-radius:8px;border:1px solid #c5c8f8">
+      <b>Kehadiran siswa:</b> <code style="font-size:13px;color:#0000E6">${escapeHtml(hadirStr)}</code>
+      <span style="color:#666;font-size:11px"> · NR sudah dikalikan kehadiran</span>
+    </div>`);
     leg.innerHTML = lines.join('');
   }
 }
