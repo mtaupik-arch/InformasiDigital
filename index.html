@@ -11558,18 +11558,18 @@ function openKelasForm(id) {
 function openBobotForm(id) {
   const row = id ? (store.bobot_nilai || []).find(r => String(r.id) === String(id)) : null;
   crudState = { entity: 'bobot_nilai', id: row ? row.id : null };
-  // Saran: baku + yang sudah ada (NH dan NRH terpisah)
+  // Hanya komponen bobot (bukan jenis input). NH & TGS dilarang — bobot harian = NRH.
   const jenisSuggest = [...new Set([
-    'NH', 'NRH', 'TGS', 'PTS', 'ASAS', 'ASAJ', 'ASAT',
+    'NRH', 'PTS', 'ASAS', 'ASAJ', 'ASAT', 'PAS',
     ...((store.bobot_nilai || []).map(b => String(b.jenis || '').toUpperCase()).filter(Boolean)),
-  ])];
+  ])].filter(j => !['NH', 'TGS', 'TUGAS', 'PR', 'HARIAN'].includes(j));
   const jenisVal = String(row?.jenis || '').toUpperCase();
   document.getElementById('crudModalTitle').textContent = row ? 'Edit Bobot Nilai' : 'Tambah Bobot Nilai';
   document.getElementById('crudModalBody').innerHTML = `
     <div class="form-grid">
       <div class="form-group"><label>Jenis Nilai *</label>
         <input name="jenis" list="bobotJenisList" value="${escapeHtml(jenisVal)}"
-          placeholder="Contoh: NH, NRH, PTS, PAS…" maxlength="20"
+          placeholder="Contoh: NRH, PTS, ASAS…" maxlength="20"
           style="text-transform:uppercase" required />
         <datalist id="bobotJenisList">
           ${jenisSuggest.map(j => `<option value="${escapeHtml(j)}"></option>`).join('')}
@@ -11580,9 +11580,10 @@ function openBobotForm(id) {
       <div class="form-group"><label>Urutan</label><input type="number" name="urutan" value="${row?.urutan ?? ((store.bobot_nilai||[]).length + 1)}" /></div>
     </div>
     <p style="font-size:11px;color:#666;margin-top:8px;line-height:1.45">
-      Ketik jenis bebas (huruf/angka, maks. 20). Contoh:
-      <b>NH</b> = Nilai Harian · <b>NRH</b> = Nilai Rerata Harian · <b>PTS</b> · <b>ASAS</b> · <b>ASAJ</b> · <b>ASAT</b>.
-      Jenis yang sama <b>tidak boleh digandakan</b>. NR dihitung dari bobot semua jenis yang terdaftar.
+      Hanya komponen <b>akhir</b> untuk perhitungan NR. Contoh:
+      <b>NRH</b> = Rerata Harian (dari NH + Tugas) · <b>PTS</b> · <b>ASAS</b>/<b>PAS</b> · <b>ASAJ</b> · <b>ASAT</b>.
+      <b>NH</b> dan <b>TGS</b> tidak dimasukkan di sini (sudah terwakili oleh bobot NRH).
+      Jenis yang sama <b>tidak boleh digandakan</b>.
     </p>`;
   document.getElementById('crudModal').classList.add('active');
 }
@@ -11620,6 +11621,11 @@ async function saveMapelKelasHook() {
     data.jenis = String(data.jenis).trim().toUpperCase().replace(/\s+/g, '');
     if (!/^[A-Z0-9_]{1,20}$/.test(data.jenis)) {
       toast('Jenis nilai: huruf/angka/underscore, max 20 karakter', 'err');
+      return;
+    }
+    // NH & TGS adalah jenis INPUT, bukan komponen bobot
+    if (['NH', 'HARIAN', 'NILAIHARIAN', 'TGS', 'TUGAS', 'PR'].includes(data.jenis)) {
+      toast('"' + data.jenis + '" adalah jenis input nilai. Gunakan NRH untuk bobot rerata harian (NH + Tugas).', 'err');
       return;
     }
     // Validasi duplikat di klien (pesan cepat)
@@ -11790,21 +11796,30 @@ function fillNilaiFilters() {
     : '<option value="">— tidak ada mapel —</option>');
   if (curM && [...mapelSel.options].some(o => o.value === curM)) mapelSel.value = curM;
   fillNilaiKelasOptions();
-  // Semua jenis dari Bobot Nilai (termasuk NH, jenis custom, dll.) — jangan filter ke daftar baku saja
-  const jenisList = (store.bobot_nilai || []).slice().sort((a, b) => (a.urutan || 0) - (b.urutan || 0));
+  // Jenis INPUT saja. NRH = hasil perhitungan (bukan input).
+  // NH & TGS tetap bisa diinput; hasil digabung jadi NRH di rapor.
+  const INPUT_JENIS_BAKU = ['NH', 'TGS', 'PTS', 'ASAS', 'ASAJ', 'ASAT', 'PAS'];
+  const HIDE_FROM_INPUT = new Set(['NRH', 'RERATAHARIAN', 'RATAHARIAN']);
   const seen = new Set();
   let jenisOpts = [];
-  for (const b of jenisList) {
-    const j = String(b.jenis || '').trim().toUpperCase();
-    if (!j || seen.has(j)) continue;
+  for (const j of INPUT_JENIS_BAKU) {
+    if (HIDE_FROM_INPUT.has(j) || seen.has(j)) continue;
     seen.add(j);
     jenisOpts.push(j);
   }
-  if (!jenisOpts.length) jenisOpts = ['NH', 'NRH', 'PTS', 'ASAS', 'ASAJ', 'ASAT'];
+  const jenisList = (store.bobot_nilai || []).slice().sort((a, b) => (a.urutan || 0) - (b.urutan || 0));
+  for (const b of jenisList) {
+    const j = String(b.jenis || '').trim().toUpperCase();
+    if (!j || seen.has(j) || HIDE_FROM_INPUT.has(j)) continue;
+    seen.add(j);
+    jenisOpts.push(j);
+  }
+  if (!jenisOpts.length) jenisOpts = ['NH', 'TGS', 'PTS', 'ASAS'];
   const curJ = jenisSel?.value;
   if (jenisSel) {
     jenisSel.innerHTML = jenisOpts.map(j => `<option value="${escapeHtml(j)}">${escapeHtml(j)}</option>`).join('');
     if (curJ && jenisOpts.includes(curJ)) jenisSel.value = curJ;
+    else if (jenisOpts.includes('NH')) jenisSel.value = 'NH';
   }
   fillNilaiKeOptions();
 }
@@ -13223,7 +13238,9 @@ function nsNilaiClass(v) {
 function renderNilaiSaya(payload) {
   const siswa = payload?.siswa || {};
   const rows = payload?.rows || [];
-  const cols = payload?.columns || ['NRH', 'NR'];
+  // Sembunyikan kolom input mentah (NH/TGS) — sudah digabung ke NRH
+  const HIDE_NS = new Set(['NH', 'TGS', 'TUGAS', 'PR', 'HARIAN']);
+  const cols = (payload?.columns || ['NRH', 'NR']).filter(c => !HIDE_NS.has(String(c).toUpperCase()));
   const bobot = payload?.bobot || {};
   const legend = payload?.legend || {};
 
