@@ -7111,7 +7111,7 @@ try {
 } catch (_) {}
 
 function resolveNavTarget(page) {
-  const known = ['dashboard','data-siswa','data-guru','data-lulusan','periode','sidik-jari-siswa','scan-barcode','sesi-libur','input-izin','mapel-kelas','data-sekolah','profil-saya','edit-profil-user','input-daftar-nilai','rekap-data','reset-pin','naik-kelas','syarat-naik','nilai-saya','izin-sidik','tugas-ujian','arsip-absensi','integrasi-gdrive','pengumuman-lulus','validasi-lulusan','jadwal-mapel','jadwal-mapel-kelas','cari-siswa','bank-soal','download-absensi','backup-data','login-log','ruang-ujian','absen-kegiatan'];
+  const known = ['dashboard','data-siswa','data-guru','data-lulusan','periode','sidik-jari-siswa','scan-barcode','sesi-libur','input-izin','mapel-kelas','data-sekolah','profil-saya','edit-profil-user','input-daftar-nilai','rekap-data','reset-pin','naik-kelas','syarat-naik','nilai-saya','nilai-semester','izin-sidik','tugas-ujian','arsip-absensi','integrasi-gdrive','pengumuman-lulus','validasi-lulusan','jadwal-mapel','jadwal-mapel-kelas','cari-siswa','bank-soal','download-absensi','backup-data','login-log','ruang-ujian','absen-kegiatan'];
   let target = known.includes(page) ? page : 'placeholder';
   if (page === 'input-nilai' || page === 'daftar-nilai') target = 'input-daftar-nilai';
   if (page === 'pengumuman-lulus') target = 'validasi-lulusan';
@@ -7245,7 +7245,7 @@ function navigate(page, opts = {}) {
   // sidik-jari-siswa: untuk siswa (daftar/absen mandiri), bukan khusus guru
   const GURU_PAGES = new Set([
     'scan-barcode','input-daftar-nilai','bank-soal','cari-siswa',
-    'download-absensi','input-izin','rekap-data','absen-kegiatan'
+    'download-absensi','input-izin','rekap-data','absen-kegiatan','nilai-semester'
   ]);
   const SISWA_PAGES = new Set([
     'sidik-jari-siswa','nilai-saya','syarat-naik','tugas-ujian','jadwal-mapel-kelas'
