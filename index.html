@@ -4613,14 +4613,30 @@
           <label style="font-size:11px;font-weight:600;color:#555;display:block;margin-bottom:3px">Kelas</label>
           <select id="nsemKelas" class="search-box" style="min-width:140px"></select>
         </div>
+        <div class="nilai-katrol-box" style="margin:0" title="Sama seperti Daftar Nilai">
+          <span class="nk-label">KATROL</span>
+          <div class="nk-field"><span>NM</span>
+            <input type="number" id="nsemKatrolNM" min="0" max="100" step="0.01" value="100" />
+          </div>
+          <div class="nk-field"><span>M1</span>
+            <input type="number" id="nsemKatrolM1" min="0" max="1000" step="0.25" value="0" />
+          </div>
+        </div>
         <button type="button" class="btn btn-primary btn-sm" id="btnNsemMuat">Muat Data</button>
-        <button type="button" class="btn btn-outline btn-sm" id="btnNsemExport">📄 Export</button>
+        <button type="button" class="btn btn-success btn-sm" id="btnNsemSimpan">💾 Simpan</button>
+        <button type="button" class="btn btn-outline btn-sm" id="btnNsemTemplate">📄 Template</button>
+        <button type="button" class="btn btn-outline btn-sm" id="btnNsemImport">📥 Impor</button>
+        <input type="file" id="nsemImportFile" accept=".csv,.txt,.xlsx,.xls" style="display:none" />
+        <button type="button" class="btn btn-outline btn-sm" id="btnNsemExport">📤 Export</button>
         <span id="nsemMeta" style="font-size:12px;color:#666"></span>
       </div>
-      <p style="font-size:11px;color:#666;margin:8px 0 0">Khusus <b>Wali Kelas 9 (IX)</b> dan <b>Admin</b>. Menampilkan NR tiap mapel + ASAJ untuk semester yang dipilih.</p>
+      <p style="font-size:11px;color:#666;margin:8px 0 0">
+        Nilai = <b>KATROL</b> dari Daftar Nilai: <code>((NR + M1×NM)/(1+M1)) × (%Hadir/100)</code>.
+        Sel dapat diedit (override). PRK = jenis penilaian Praktik (input di menu Nilai). Khusus Wali Kelas 9 / Admin.
+      </p>
     </div>
     <div class="data-card" style="padding:0;overflow:auto">
-      <table class="ns-table" id="tableNsem" style="min-width:900px;width:100%">
+      <table class="ns-table nilai-table" id="tableNsem" style="min-width:900px;width:100%">
         <thead id="theadNsem">
           <tr>
             <th class="ns-no">No</th>
@@ -4635,7 +4651,7 @@
       </table>
     </div>
     <div class="ns-legend" id="nsemLegend" style="margin-top:10px">
-      <div>Kolom mapel = kode mata pelajaran. Nilai = NR (bobot NRH/PTS/ASAS/…). ASAJ = Asesmen Akhir Jenjang.</div>
+      <div>Kolom mapel = kode mapel. Nilai default = KATROL. Sel kuning = diedit manual / impor.</div>
     </div>
   </div>
 
@@ -11622,7 +11638,7 @@ function openBobotForm(id) {
   crudState = { entity: 'bobot_nilai', id: row ? row.id : null };
   // Hanya komponen bobot (bukan jenis input). NH & TGS dilarang — bobot harian = NRH.
   const jenisSuggest = [...new Set([
-    'NRH', 'PTS', 'ASAS', 'ASAJ', 'ASAT', 'PAS',
+    'NRH', 'PTS', 'ASAS', 'ASAJ', 'ASAT', 'PAS', 'PRK',
     ...((store.bobot_nilai || []).map(b => String(b.jenis || '').toUpperCase()).filter(Boolean)),
   ])].filter(j => !['NH', 'TGS', 'TUGAS', 'PR', 'HARIAN'].includes(j));
   const jenisVal = String(row?.jenis || '').toUpperCase();
@@ -11860,7 +11876,7 @@ function fillNilaiFilters() {
   fillNilaiKelasOptions();
   // Jenis INPUT saja. NRH = hasil perhitungan (bukan input).
   // NH & TGS tetap bisa diinput; hasil digabung jadi NRH di rapor.
-  const INPUT_JENIS_BAKU = ['NH', 'TGS', 'PTS', 'ASAS', 'ASAJ', 'ASAT', 'PAS'];
+  const INPUT_JENIS_BAKU = ['NH', 'TGS', 'PTS', 'ASAS', 'ASAJ', 'ASAT', 'PAS', 'PRK'];
   const HIDE_FROM_INPUT = new Set(['NRH', 'RERATAHARIAN', 'RATAHARIAN']);
   const seen = new Set();
   let jenisOpts = [];
@@ -13408,8 +13424,6 @@ function isGuruWaliKelas9() {
     if (typeof isGuruWaliAktif === 'function' && !isGuruWaliAktif()) return false;
     const list = (typeof listSiswaWaliKelas === 'function' ? listSiswaWaliKelas() : []) || [];
     if (list.length && isKelas9Nama(list[0].kelas)) return true;
-    const kelas = (store.kelas || []).filter(k => k.wali_kelas_id != null);
-    // fallback: cek nama kelas wali di store
     const sess = getSession();
     const ids = new Set();
     if (sess?.user?.id) ids.add(String(sess.user.id));
@@ -13418,6 +13432,17 @@ function isGuruWaliKelas9() {
       k.wali_kelas_id != null && ids.has(String(k.wali_kelas_id)) && isKelas9Nama(k.nama)
     );
   } catch (_) { return false; }
+}
+function getNsemKatrolParams() {
+  let m1 = Number(document.getElementById('nsemKatrolM1')?.value);
+  let nm = Number(document.getElementById('nsemKatrolNM')?.value);
+  if (!Number.isFinite(m1) || m1 < 0) m1 = 0;
+  if (m1 > 1000) m1 = 1000;
+  m1 = Math.round(m1 * 4) / 4;
+  if (!Number.isFinite(nm)) nm = 100;
+  if (nm < 0) nm = 0;
+  if (nm > 100) nm = 100;
+  return { m1, nm };
 }
 async function initNilaiSemesterPage() {
   updatePeriodeBadges();
@@ -13432,8 +13457,6 @@ async function initNilaiSemesterPage() {
     try { navigate('dashboard'); } catch (_) {}
     return;
   }
-  const tbody = document.getElementById('tbodyNsem');
-  if (tbody) tbody.innerHTML = `<tr><td colspan="8" style="padding:16px;color:#888">Memuat…</td></tr>`;
   let kelasDefault = '';
   if (sess.role === 'guru') {
     try {
@@ -13445,7 +13468,6 @@ async function initNilaiSemesterPage() {
     const k9 = (store.kelas || []).find(k => isKelas9Nama(k.nama));
     if (k9) kelasDefault = String(k9.nama || '');
   }
-  // default semester: 1
   const semSel = document.getElementById('nsemSemester');
   if (semSel && !semSel.value) semSel.value = '1';
   await loadNilaiSemester(kelasDefault, Number(semSel?.value || 1));
@@ -13456,7 +13478,8 @@ async function loadNilaiSemester(kelasNama, semester) {
   if (tbody) tbody.innerHTML = `<tr><td colspan="12" style="padding:16px;color:#888">Memuat nilai semester…</td></tr>`;
   if (meta) meta.textContent = 'Memuat…';
   try {
-    const payload = { semester: Number(semester) || 1 };
+    const { m1, nm } = getNsemKatrolParams();
+    const payload = { semester: Number(semester) || 1, m1, nm };
     if (kelasNama) payload.kelas = kelasNama;
     const res = await apiCall('nilai_semester_1_5', payload);
     _lastNsemPayload = res.data || res;
@@ -13475,10 +13498,15 @@ function renderNilaiSemester(payload) {
   const period = payload?.period || null;
   const periods = payload?.periods || [];
   const sem = Number(payload?.semester) || 1;
+  if (payload?.katrol) {
+    const elM1 = document.getElementById('nsemKatrolM1');
+    const elNM = document.getElementById('nsemKatrolNM');
+    if (elM1 && document.activeElement !== elM1) elM1.value = String(payload.katrol.m1 ?? 0);
+    if (elNM && document.activeElement !== elNM) elNM.value = String(payload.katrol.nm ?? 100);
+  }
 
   const semSel = document.getElementById('nsemSemester');
   if (semSel) {
-    // isi label semester dari data periode jika ada
     let html = '';
     for (let i = 1; i <= 6; i++) {
       const p = periods.find(x => Number(x.index) === i);
@@ -13506,32 +13534,36 @@ function renderNilaiSemester(payload) {
       <th>NISN</th>
       <th class="ns-mapel">Nama</th>
       <th class="ns-score">L/P</th>
-      ${colKodes.map(k => `<th class="ns-score" title="${escapeHtml(mapel.find(m=>m.kode===k)?.nama||k)}">${escapeHtml(k)}</th>`).join('')}
-      <th class="ns-score">ASAJ</th>
+      ${colKodes.map(k => `<th class="ns-score col-katrol" title="${escapeHtml(mapel.find(m=>m.kode===k)?.nama||k)}">${escapeHtml(k)}</th>`).join('')}
     </tr>`;
   }
 
   const tbody = document.getElementById('tbodyNsem');
   if (!tbody) return;
-  const colCount = 4 + colKodes.length + 1;
+  const colCount = 4 + colKodes.length;
   if (!rows.length) {
     tbody.innerHTML = `<tr><td colspan="${colCount}" style="padding:14px;color:#888">Belum ada siswa / nilai di kelas ini untuk semester tersebut.</td></tr>`;
   } else {
     tbody.innerHTML = rows.map((r, i) => {
       const mapelCells = colKodes.map(k => {
         const val = r.scores?.[k];
-        const cls = ('ns-score ' + nsNilaiClass(val)).trim();
-        return `<td class="${cls}">${nsFmt(val)}</td>`;
+        const isOv = !!(r.override && r.override[k]);
+        const disp = (val == null || val === '') ? '' : String(val);
+        const sc = typeof nilaiScoreClass === 'function' ? nilaiScoreClass(disp) : '';
+        const bg = isOv ? 'background:#fff9c4;' : '';
+        return `<td class="col-katrol ${sc}" style="${bg}">
+          <input type="number" class="nsem-cell" data-siswa-id="${escapeHtml(String(r.siswa_id||''))}"
+            data-nisn="${escapeHtml(String(r.nisn||''))}" data-kode="${escapeHtml(k)}"
+            min="0" max="100" step="0.01" value="${escapeHtml(disp)}"
+            style="width:52px;text-align:center;font-weight:700;border:1px solid #e0e0e0;border-radius:4px;padding:2px" />
+        </td>`;
       }).join('');
-      const asaj = r.scores?.ASAJ;
-      const asajCls = ('ns-score ns-nr ' + nsNilaiClass(asaj)).trim();
-      return `<tr>
+      return `<tr data-siswa-id="${escapeHtml(String(r.siswa_id||''))}" data-nisn="${escapeHtml(String(r.nisn||''))}">
         <td class="ns-no">${r.no || (i + 1)}</td>
         <td style="font-size:11px;white-space:nowrap">${escapeHtml(String(r.nisn || ''))}</td>
         <td class="ns-mapel">${escapeHtml(r.nama || '')}</td>
         <td class="ns-score">${escapeHtml(r.lp || '')}</td>
         ${mapelCells}
-        <td class="${asajCls}">${nsFmt(asaj)}</td>
       </tr>`;
     }).join('');
   }
@@ -13539,17 +13571,121 @@ function renderNilaiSemester(payload) {
   const meta = document.getElementById('nsemMeta');
   if (meta) {
     const pTitle = period?.title ? ` · ${period.title}` : '';
-    meta.textContent = `${rows.length} siswa · Semester ${sem}${pTitle}`;
+    const { m1, nm } = getNsemKatrolParams();
+    meta.textContent = `${rows.length} siswa · Semester ${sem}${pTitle} · KATROL M1=${m1} NM=${nm}`;
   }
   const leg = document.getElementById('nsemLegend');
   if (leg) {
     const mapelLines = mapel.map(m => `<span style="margin-right:10px"><b>${escapeHtml(m.kode)}</b>=${escapeHtml(m.nama)}</span>`).join('');
     leg.innerHTML = `
       <div style="margin-bottom:4px">${mapelLines || 'Mapel dari menu Mapel & Kelas'}</div>
-      <div><b>ASAJ</b> = Asesmen Akhir Jenjang · Nilai mapel = NR berbobot (NRH/PTS/ASAS/…)</div>
-      <div style="color:#666;margin-top:4px">Semester 1–6 mengikuti urutan periode di sistem (tahun ajaran + Ganjil/Genap).</div>`;
+      <div>Nilai = <b>KATROL</b> ((NR+M1×NM)/(1+M1))×(%Hadir/100). Sel kuning = override manual/impor.</div>
+      <div style="color:#666;margin-top:4px">Jenis <b>PRK</b> (Praktik) diinput lewat Input Nilai. Simpan di halaman ini menulis jenis KATROL.</div>`;
   }
 }
+async function saveNilaiSemester() {
+  const payload = _lastNsemPayload;
+  if (!payload?.period?.id) { toast('Muat data dulu', 'err'); return; }
+  const mapel = payload.mapel || [];
+  const kodeToId = Object.fromEntries(mapel.map(m => [m.kode, m.id]));
+  // group edits by mapel
+  const byMapel = {};
+  document.querySelectorAll('#tbodyNsem .nsem-cell').forEach(inp => {
+    const kode = inp.getAttribute('data-kode');
+    const mid = kodeToId[kode];
+    if (!mid) return;
+    if (!byMapel[mid]) byMapel[mid] = [];
+    const raw = String(inp.value).trim();
+    byMapel[mid].push({
+      siswa_id: inp.getAttribute('data-siswa-id') || null,
+      nisn: inp.getAttribute('data-nisn') || '',
+      nilai: raw === '' ? null : raw,
+    });
+  });
+  let total = 0;
+  try {
+    for (const [mapelId, rows] of Object.entries(byMapel)) {
+      const res = await apiCall('save_nilai_katrol_semester', {
+        periode_id: payload.period.id,
+        kelas_id: payload.kelas_id || null,
+        mapel_id: mapelId,
+        rows,
+      });
+      total += Number(res.saved || 0);
+    }
+    toast(`Tersimpan (${total} nilai)`, 'ok');
+    await loadNilaiSemester(payload.kelas, payload.semester);
+  } catch (e) {
+    toast(errToText(e), 'err');
+  }
+}
+function nsemDownloadTemplate() {
+  const payload = _lastNsemPayload;
+  if (!payload?.rows?.length) { toast('Muat data dulu', 'err'); return; }
+  const mapel = payload.mapel || [];
+  const header = ['NISN', 'Nama', ...mapel.map(m => m.kode)];
+  const lines = [header.join(';')];
+  for (const r of payload.rows) {
+    lines.push([
+      r.nisn,
+      r.nama,
+      ...mapel.map(m => {
+        const v = r.scores?.[m.kode];
+        return v == null ? '' : String(v).replace('.', ',');
+      }),
+    ].map(x => `"${String(x ?? '').replace(/"/g, '""')}"`).join(';'));
+  }
+  const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `template-nilai-semester${payload.semester || ''}-${payload.kelas || 'kelas'}.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+async function nsemImportFile(file) {
+  const payload = _lastNsemPayload;
+  if (!payload?.period?.id) { toast('Muat data dulu sebelum impor', 'err'); return; }
+  const text = await file.text();
+  const lines = text.replace(/^\ufeff/, '').split(/\r?\n/).filter(l => l.trim());
+  if (lines.length < 2) { toast('File kosong', 'err'); return; }
+  const sep = lines[0].includes(';') ? ';' : ',';
+  const headers = lines[0].split(sep).map(h => h.replace(/^"|"$/g, '').trim().toUpperCase());
+  const nisnIdx = headers.findIndex(h => h === 'NISN');
+  if (nisnIdx < 0) { toast('Kolom NISN wajib di file', 'err'); return; }
+  const mapel = payload.mapel || [];
+  const colMap = {}; // kode -> header index
+  for (const m of mapel) {
+    const ix = headers.findIndex(h => h === String(m.kode).toUpperCase());
+    if (ix >= 0) colMap[m.kode] = ix;
+  }
+  if (!Object.keys(colMap).length) { toast('Tidak ada kolom mapel yang cocok', 'err'); return; }
+
+  // apply to inputs
+  const byNisn = {};
+  for (let i = 1; i < lines.length; i++) {
+    const cols = lines[i].split(sep).map(c => c.replace(/^"|"$/g, '').trim());
+    const nisn = String(cols[nisnIdx] || '').replace(/\D/g, '');
+    if (!nisn) continue;
+    byNisn[nisn] = cols;
+  }
+  let applied = 0;
+  document.querySelectorAll('#tbodyNsem .nsem-cell').forEach(inp => {
+    const nisn = String(inp.getAttribute('data-nisn') || '').replace(/\D/g, '');
+    const kode = inp.getAttribute('data-kode');
+    const cols = byNisn[nisn];
+    if (!cols || colMap[kode] == null) return;
+    let raw = cols[colMap[kode]];
+    if (raw == null || raw === '') return;
+    raw = String(raw).replace(',', '.');
+    const n = Number(raw);
+    if (isNaN(n)) return;
+    inp.value = String(n);
+    inp.closest('td')?.style && (inp.closest('td').style.background = '#fff9c4');
+    applied++;
+  });
+  toast(`Impor diterapkan ke ${applied} sel. Klik Simpan untuk menyimpan.`, 'ok');
+}
+
 document.getElementById('btnNsemMuat')?.addEventListener('click', () => {
   const kelas = document.getElementById('nsemKelas')?.value || '';
   const sem = Number(document.getElementById('nsemSemester')?.value || 1);
@@ -13560,19 +13696,26 @@ document.getElementById('nsemSemester')?.addEventListener('change', () => {
   const sem = Number(document.getElementById('nsemSemester')?.value || 1);
   loadNilaiSemester(kelas, sem);
 });
+document.getElementById('btnNsemSimpan')?.addEventListener('click', () => saveNilaiSemester());
+document.getElementById('btnNsemTemplate')?.addEventListener('click', () => nsemDownloadTemplate());
+document.getElementById('btnNsemImport')?.addEventListener('click', () => document.getElementById('nsemImportFile')?.click());
+document.getElementById('nsemImportFile')?.addEventListener('change', async (e) => {
+  const f = e.target.files?.[0];
+  if (f) await nsemImportFile(f);
+  e.target.value = '';
+});
 document.getElementById('btnNsemExport')?.addEventListener('click', () => {
   const payload = _lastNsemPayload;
   if (!payload || !payload.rows?.length) { toast('Belum ada data untuk diekspor', 'err'); return; }
   const mapel = payload.mapel || [];
-  const header = ['No', 'NISN', 'Nama', 'L/P', ...mapel.map(m => m.kode), 'ASAJ'];
+  const header = ['No', 'NISN', 'Nama', 'L/P', 'Hadir%', ...mapel.map(m => m.kode)];
   const lines = [header.join(';')];
   for (const r of payload.rows) {
     const scores = mapel.map(m => {
       const v = r.scores?.[m.kode];
       return v == null || v === '' ? '' : String(v).replace('.', ',');
     });
-    const asaj = r.scores?.ASAJ == null ? '' : String(r.scores.ASAJ).replace('.', ',');
-    lines.push([r.no, r.nisn, r.nama, r.lp || '', ...scores, asaj]
+    lines.push([r.no, r.nisn, r.nama, r.lp || '', r.hadir_persen ?? '', ...scores]
       .map(x => `"${String(x ?? '').replace(/"/g, '""')}"`).join(';'));
   }
   const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
@@ -13582,6 +13725,13 @@ document.getElementById('btnNsemExport')?.addEventListener('click', () => {
   a.click();
   URL.revokeObjectURL(a.href);
   toast('Export CSV berhasil', 'ok');
+});
+['nsemKatrolM1', 'nsemKatrolNM'].forEach(id => {
+  document.getElementById(id)?.addEventListener('change', () => {
+    const kelas = document.getElementById('nsemKelas')?.value || '';
+    const sem = Number(document.getElementById('nsemSemester')?.value || 1);
+    loadNilaiSemester(kelas, sem);
+  });
 });
 
 
