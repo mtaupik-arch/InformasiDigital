@@ -3058,7 +3058,7 @@
         <a href="#" data-page="absen-kegiatan" id="navAbsenKegiatan"><span class="ico">🏅</span> Absen Kegiatan</a>
         <a href="#" data-page="syarat-naik" id="navGuruSyaratNaik" class="nav-wali-only" style="display:none"><span class="ico">📋</span> Cek Syarat Naik / Lulus (Wali)</a>
         <a href="#" data-page="nilai-saya" id="navGuruNilaiSaya" class="nav-wali-only" style="display:none"><span class="ico">📈</span> Lihat Nilai Siswa (Wali)</a>
-        <a href="#" data-page="nilai-semester" id="navGuruNilaiSemester" class="nav-wali-only" style="display:none"><span class="ico">📚</span> Nilai Semester 1–5 (Wali)</a>
+        <a href="#" data-page="nilai-semester" id="navGuruNilaiSemester" class="nav-wali-only" style="display:none"><span class="ico">📚</span> Nilai Semester 1–6 (Wali IX)</a>
       </div>
     </div>
 
@@ -3069,7 +3069,7 @@
         <a href="#" data-page="data-siswa"><span class="ico">👨‍🎓</span> Data Siswa</a>
         <a href="#" data-page="data-guru"><span class="ico">👨‍🏫</span> Data Guru</a>
         <a href="#" data-page="data-lulusan"><span class="ico">🎓</span> Data Lulusan</a>
-        <a href="#" data-page="nilai-semester"><span class="ico">📚</span> Nilai Semester 1–5</a>
+        <a href="#" data-page="nilai-semester"><span class="ico">📚</span> Nilai Semester 1–6</a>
       </div>
     </div>
 
@@ -4591,46 +4591,51 @@
   </div>
 
 
-  <!-- ========== PAGE: NILAI SEMESTER 1-5 ========== -->
+  <!-- ========== PAGE: NILAI SEMESTER 1-6 ========== -->
   <div class="page" id="page-nilai-semester">
-    <div class="page-title">📚 Nilai Semester 1–5
-      <span class="periode-badge" id="badgeNsem">Wali / Admin</span>
+    <div class="page-title">📚 Nilai Semester 1–6
+      <span class="periode-badge" id="badgeNsem">Wali IX / Admin</span>
     </div>
     <div class="data-card" style="padding:12px;margin-bottom:12px">
-      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end">
+      <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end">
+        <div>
+          <label style="font-size:11px;font-weight:600;color:#555;display:block;margin-bottom:3px">Pilih Semester</label>
+          <select id="nsemSemester" class="search-box" style="min-width:160px">
+            <option value="1">Semester 1</option>
+            <option value="2">Semester 2</option>
+            <option value="3">Semester 3</option>
+            <option value="4">Semester 4</option>
+            <option value="5">Semester 5</option>
+            <option value="6">Semester 6</option>
+          </select>
+        </div>
         <div>
           <label style="font-size:11px;font-weight:600;color:#555;display:block;margin-bottom:3px">Kelas</label>
           <select id="nsemKelas" class="search-box" style="min-width:140px"></select>
         </div>
         <button type="button" class="btn btn-primary btn-sm" id="btnNsemMuat">Muat Data</button>
-        <button type="button" class="btn btn-outline btn-sm" id="btnNsemExport">📄 Export Excel</button>
+        <button type="button" class="btn btn-outline btn-sm" id="btnNsemExport">📄 Export</button>
         <span id="nsemMeta" style="font-size:12px;color:#666"></span>
       </div>
-      <p style="font-size:11px;color:#666;margin:8px 0 0">Menampilkan rata-rata NR semua mapel per semester (S1–S5) sesuai urutan periode di sistem. Khusus Wali Kelas &amp; Admin.</p>
+      <p style="font-size:11px;color:#666;margin:8px 0 0">Khusus <b>Wali Kelas 9 (IX)</b> dan <b>Admin</b>. Menampilkan NR tiap mapel + ASAJ untuk semester yang dipilih.</p>
     </div>
     <div class="data-card" style="padding:0;overflow:auto">
-      <table class="ns-table" id="tableNsem" style="min-width:640px">
+      <table class="ns-table" id="tableNsem" style="min-width:900px;width:100%">
         <thead id="theadNsem">
           <tr>
             <th class="ns-no">No</th>
             <th>NISN</th>
             <th class="ns-mapel">Nama</th>
-            <th class="ns-score">S1</th>
-            <th class="ns-score">S2</th>
-            <th class="ns-score">S3</th>
-            <th class="ns-score">S4</th>
-            <th class="ns-score">S5</th>
-            <th class="ns-score">Rata</th>
+            <th class="ns-score">L/P</th>
           </tr>
         </thead>
         <tbody id="tbodyNsem">
-          <tr><td colspan="9" style="padding:16px;color:#888">Pilih kelas lalu klik Muat Data.</td></tr>
+          <tr><td colspan="4" style="padding:16px;color:#888">Pilih semester &amp; kelas, lalu Muat Data.</td></tr>
         </tbody>
       </table>
     </div>
     <div class="ns-legend" id="nsemLegend" style="margin-top:10px">
-      <div>S1–S5 = urutan periode (tahun ajaran + semester) di menu Periode.</div>
-      <div>Nilai = rata-rata NR seluruh mapel aktif pada semester tersebut (bobot sama seperti Lihat Nilai).</div>
+      <div>Kolom mapel = kode mata pelajaran. Nilai = NR (bobot NRH/PTS/ASAS/…). ASAJ = Asesmen Akhir Jenjang.</div>
     </div>
   </div>
 
@@ -5787,8 +5792,18 @@ function updateWaliMenuVisibility(role) {
   const a2 = document.getElementById('navGuruNilaiSaya');
   if (a1) a1.style.display = show ? '' : 'none';
   if (a2) a2.style.display = show ? '' : 'none';
+  // Nilai Semester 1–6: hanya admin atau wali kelas 9 (IX)
+  let showSem = false;
+  if (r === 'admin') showSem = true;
+  else if (r === 'guru') {
+    try { showSem = typeof isGuruWaliKelas9 === 'function' && isGuruWaliKelas9(); } catch (_) { showSem = false; }
+  }
   document.querySelectorAll('a.nav-wali-only').forEach(el => {
-    el.style.display = show ? '' : 'none';
+    if (el.id === 'navGuruNilaiSemester') {
+      el.style.display = showSem ? '' : 'none';
+    } else {
+      el.style.display = show ? '' : 'none';
+    }
   });
 }
 
@@ -13382,60 +13397,98 @@ async function loadNilaiSaya(nisn) {
 }
 
 
-/* ========== NILAI SEMESTER 1–5 (Wali / Admin) ========== */
+/* ========== NILAI SEMESTER 1–6 (Wali IX / Admin) ========== */
 let _lastNsemPayload = null;
+function isKelas9Nama(nama) {
+  const u = String(nama || '').toUpperCase().replace(/\s+/g, ' ');
+  return /\bIX\b/.test(u) || /(^|[\s\-_.\/])9([A-Z0-9\s\-_.\/]|$)/.test(u);
+}
+function isGuruWaliKelas9() {
+  try {
+    if (typeof isGuruWaliAktif === 'function' && !isGuruWaliAktif()) return false;
+    const list = (typeof listSiswaWaliKelas === 'function' ? listSiswaWaliKelas() : []) || [];
+    if (list.length && isKelas9Nama(list[0].kelas)) return true;
+    const kelas = (store.kelas || []).filter(k => k.wali_kelas_id != null);
+    // fallback: cek nama kelas wali di store
+    const sess = getSession();
+    const ids = new Set();
+    if (sess?.user?.id) ids.add(String(sess.user.id));
+    if (sess?.user?.nip) ids.add(String(sess.user.nip));
+    return (store.kelas || []).some(k =>
+      k.wali_kelas_id != null && ids.has(String(k.wali_kelas_id)) && isKelas9Nama(k.nama)
+    );
+  } catch (_) { return false; }
+}
 async function initNilaiSemesterPage() {
   updatePeriodeBadges();
   const sess = getSession();
   if (!sess || (sess.role !== 'admin' && sess.role !== 'guru')) {
-    toast('Hanya Admin / Wali Kelas.', 'err');
+    toast('Hanya Admin / Wali Kelas 9.', 'err');
     try { navigate('dashboard'); } catch (_) {}
     return;
   }
-  if (sess.role === 'guru' && typeof isGuruWaliAktif === 'function' && !isGuruWaliAktif()) {
-    toast('Hanya Wali Kelas yang dapat mengakses menu ini.', 'err');
+  if (sess.role === 'guru' && !isGuruWaliKelas9()) {
+    toast('Menu ini hanya untuk Wali Kelas 9 (IX).', 'err');
     try { navigate('dashboard'); } catch (_) {}
     return;
   }
   const tbody = document.getElementById('tbodyNsem');
-  if (tbody) tbody.innerHTML = `<tr><td colspan="9" style="padding:16px;color:#888">Memuat daftar kelas…</td></tr>`;
-  try {
-    // muat opsi kelas lewat endpoint (tanpa kelas dulu akan error — kirim kelas default wali)
-    let kelasDefault = '';
-    if (sess.role === 'guru' && typeof listSiswaWaliKelas === 'function') {
+  if (tbody) tbody.innerHTML = `<tr><td colspan="8" style="padding:16px;color:#888">Memuat…</td></tr>`;
+  let kelasDefault = '';
+  if (sess.role === 'guru') {
+    try {
       const list = listSiswaWaliKelas() || [];
       if (list.length) kelasDefault = String(list[0].kelas || '');
-    }
-    if (!kelasDefault && Array.isArray(store.kelas) && store.kelas.length) {
-      kelasDefault = String(store.kelas[0].nama || '');
-    }
-    await loadNilaiSemester(kelasDefault);
-  } catch (e) {
-    if (tbody) tbody.innerHTML = `<tr><td colspan="9" style="padding:14px;color:#c62828">${escapeHtml(errToText(e))}</td></tr>`;
+    } catch (_) {}
   }
+  if (!kelasDefault) {
+    const k9 = (store.kelas || []).find(k => isKelas9Nama(k.nama));
+    if (k9) kelasDefault = String(k9.nama || '');
+  }
+  // default semester: 1
+  const semSel = document.getElementById('nsemSemester');
+  if (semSel && !semSel.value) semSel.value = '1';
+  await loadNilaiSemester(kelasDefault, Number(semSel?.value || 1));
 }
-async function loadNilaiSemester(kelasNama) {
+async function loadNilaiSemester(kelasNama, semester) {
   const tbody = document.getElementById('tbodyNsem');
   const meta = document.getElementById('nsemMeta');
-  if (tbody) tbody.innerHTML = `<tr><td colspan="9" style="padding:16px;color:#888">Memuat nilai semester…</td></tr>`;
+  if (tbody) tbody.innerHTML = `<tr><td colspan="12" style="padding:16px;color:#888">Memuat nilai semester…</td></tr>`;
   if (meta) meta.textContent = 'Memuat…';
   try {
-    const payload = { };
+    const payload = { semester: Number(semester) || 1 };
     if (kelasNama) payload.kelas = kelasNama;
     const res = await apiCall('nilai_semester_1_5', payload);
     _lastNsemPayload = res.data || res;
     renderNilaiSemester(_lastNsemPayload);
   } catch (e) {
-    if (tbody) tbody.innerHTML = `<tr><td colspan="9" style="padding:14px;color:#c62828">${escapeHtml(errToText(e))}</td></tr>`;
+    if (tbody) tbody.innerHTML = `<tr><td colspan="12" style="padding:14px;color:#c62828">${escapeHtml(errToText(e))}</td></tr>`;
     if (meta) meta.textContent = '';
     toast(errToText(e), 'err');
   }
 }
 function renderNilaiSemester(payload) {
-  const periods = payload?.periods || [];
+  const mapel = payload?.mapel || [];
   const rows = payload?.rows || [];
   const kelas = payload?.kelas || '';
   const opts = payload?.kelas_options || [];
+  const period = payload?.period || null;
+  const periods = payload?.periods || [];
+  const sem = Number(payload?.semester) || 1;
+
+  const semSel = document.getElementById('nsemSemester');
+  if (semSel) {
+    // isi label semester dari data periode jika ada
+    let html = '';
+    for (let i = 1; i <= 6; i++) {
+      const p = periods.find(x => Number(x.index) === i);
+      const label = p ? `Semester ${i}${p.title ? ' — ' + p.title : ''}` : `Semester ${i}`;
+      html += `<option value="${i}"${i === sem ? ' selected' : ''}>${escapeHtml(label)}</option>`;
+    }
+    semSel.innerHTML = html;
+    semSel.value = String(sem);
+  }
+
   const sel = document.getElementById('nsemKelas');
   if (sel) {
     const cur = sel.value || kelas;
@@ -13444,75 +13497,88 @@ function renderNilaiSemester(payload) {
       : (kelas ? `<option value="${escapeHtml(kelas)}">${escapeHtml(kelas)}</option>` : '<option value="">—</option>');
     if (kelas) sel.value = kelas;
   }
+
+  const colKodes = mapel.map(m => m.kode);
   const thead = document.getElementById('theadNsem');
-  const scoreHeaders = periods.map(p => {
-    const tip = escapeHtml(p.title || p.label);
-    return `<th class="ns-score" title="${tip}">${escapeHtml(p.label)}</th>`;
-  }).join('') + `<th class="ns-score">Rata</th>`;
   if (thead) {
     thead.innerHTML = `<tr>
       <th class="ns-no">No</th>
       <th>NISN</th>
       <th class="ns-mapel">Nama</th>
-      ${scoreHeaders}
+      <th class="ns-score">L/P</th>
+      ${colKodes.map(k => `<th class="ns-score" title="${escapeHtml(mapel.find(m=>m.kode===k)?.nama||k)}">${escapeHtml(k)}</th>`).join('')}
+      <th class="ns-score">ASAJ</th>
     </tr>`;
   }
+
   const tbody = document.getElementById('tbodyNsem');
   if (!tbody) return;
+  const colCount = 4 + colKodes.length + 1;
   if (!rows.length) {
-    tbody.innerHTML = `<tr><td colspan="${3 + periods.length + 1}" style="padding:14px;color:#888">Belum ada siswa / nilai di kelas ini.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="${colCount}" style="padding:14px;color:#888">Belum ada siswa / nilai di kelas ini untuk semester tersebut.</td></tr>`;
   } else {
     tbody.innerHTML = rows.map((r, i) => {
-      const cells = periods.map(p => {
-        const val = r.scores?.[p.label];
+      const mapelCells = colKodes.map(k => {
+        const val = r.scores?.[k];
         const cls = ('ns-score ' + nsNilaiClass(val)).trim();
         return `<td class="${cls}">${nsFmt(val)}</td>`;
       }).join('');
-      const rataCls = ('ns-score ns-nr ' + nsNilaiClass(r.rata)).trim();
+      const asaj = r.scores?.ASAJ;
+      const asajCls = ('ns-score ns-nr ' + nsNilaiClass(asaj)).trim();
       return `<tr>
         <td class="ns-no">${r.no || (i + 1)}</td>
-        <td style="font-size:12px">${escapeHtml(String(r.nisn || ''))}</td>
+        <td style="font-size:11px;white-space:nowrap">${escapeHtml(String(r.nisn || ''))}</td>
         <td class="ns-mapel">${escapeHtml(r.nama || '')}</td>
-        ${cells}
-        <td class="${rataCls}">${nsFmt(r.rata)}</td>
+        <td class="ns-score">${escapeHtml(r.lp || '')}</td>
+        ${mapelCells}
+        <td class="${asajCls}">${nsFmt(asaj)}</td>
       </tr>`;
     }).join('');
   }
+
   const meta = document.getElementById('nsemMeta');
   if (meta) {
-    const labels = periods.map(p => `${p.label}: ${p.title || ''}`).join(' · ');
-    meta.textContent = `${rows.length} siswa · ${labels}`;
+    const pTitle = period?.title ? ` · ${period.title}` : '';
+    meta.textContent = `${rows.length} siswa · Semester ${sem}${pTitle}`;
   }
   const leg = document.getElementById('nsemLegend');
-  if (leg && periods.length) {
-    leg.innerHTML = periods.map(p =>
-      `<div><b>${escapeHtml(p.label)}</b> = ${escapeHtml(p.title || '')}${p.status ? ' · ' + escapeHtml(p.status) : ''}</div>`
-    ).join('') +
-      `<div style="margin-top:6px;color:#666">Nilai = rata-rata NR semua mapel aktif (bobot dari menu Bobot Nilai). Belum ada nilai = kosong.</div>`;
+  if (leg) {
+    const mapelLines = mapel.map(m => `<span style="margin-right:10px"><b>${escapeHtml(m.kode)}</b>=${escapeHtml(m.nama)}</span>`).join('');
+    leg.innerHTML = `
+      <div style="margin-bottom:4px">${mapelLines || 'Mapel dari menu Mapel & Kelas'}</div>
+      <div><b>ASAJ</b> = Asesmen Akhir Jenjang · Nilai mapel = NR berbobot (NRH/PTS/ASAS/…)</div>
+      <div style="color:#666;margin-top:4px">Semester 1–6 mengikuti urutan periode di sistem (tahun ajaran + Ganjil/Genap).</div>`;
   }
 }
 document.getElementById('btnNsemMuat')?.addEventListener('click', () => {
   const kelas = document.getElementById('nsemKelas')?.value || '';
-  loadNilaiSemester(kelas);
+  const sem = Number(document.getElementById('nsemSemester')?.value || 1);
+  loadNilaiSemester(kelas, sem);
+});
+document.getElementById('nsemSemester')?.addEventListener('change', () => {
+  const kelas = document.getElementById('nsemKelas')?.value || '';
+  const sem = Number(document.getElementById('nsemSemester')?.value || 1);
+  loadNilaiSemester(kelas, sem);
 });
 document.getElementById('btnNsemExport')?.addEventListener('click', () => {
   const payload = _lastNsemPayload;
   if (!payload || !payload.rows?.length) { toast('Belum ada data untuk diekspor', 'err'); return; }
-  const periods = payload.periods || [];
-  const header = ['No', 'NISN', 'Nama', 'Kelas', ...periods.map(p => p.label + (p.title ? ` (${p.title})` : '')), 'Rata'];
+  const mapel = payload.mapel || [];
+  const header = ['No', 'NISN', 'Nama', 'L/P', ...mapel.map(m => m.kode), 'ASAJ'];
   const lines = [header.join(';')];
   for (const r of payload.rows) {
-    const scores = periods.map(p => {
-      const v = r.scores?.[p.label];
+    const scores = mapel.map(m => {
+      const v = r.scores?.[m.kode];
       return v == null || v === '' ? '' : String(v).replace('.', ',');
     });
-    const rata = r.rata == null ? '' : String(r.rata).replace('.', ',');
-    lines.push([r.no, r.nisn, r.nama, r.kelas, ...scores, rata].map(x => `"${String(x ?? '').replace(/"/g, '""')}"`).join(';'));
+    const asaj = r.scores?.ASAJ == null ? '' : String(r.scores.ASAJ).replace('.', ',');
+    lines.push([r.no, r.nisn, r.nama, r.lp || '', ...scores, asaj]
+      .map(x => `"${String(x ?? '').replace(/"/g, '""')}"`).join(';'));
   }
   const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `nilai-semester-${payload.kelas || 'kelas'}.csv`;
+  a.download = `nilai-semester${payload.semester || ''}-${payload.kelas || 'kelas'}.csv`;
   a.click();
   URL.revokeObjectURL(a.href);
   toast('Export CSV berhasil', 'ok');
