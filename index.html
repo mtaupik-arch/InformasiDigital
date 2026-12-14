@@ -12211,7 +12211,12 @@ async function loadNilaiDaftar() {
     const m = data.meta || {};
     console.log('[list_nilai_daftar meta]', m);
     if (data.rows?.length) {
-      console.log('[list_nilai_daftar sample scores]', data.rows[0]?.nama, data.rows[0]?.scores);
+      const s0 = data.rows[0];
+      const keys = s0?.scores ? Object.keys(s0.scores) : [];
+      console.log('[list_nilai_daftar sample scores]', s0?.nama, 'keys=', keys.length, keys.slice(0, 12), s0?.scores);
+      // hitung berapa siswa yang punya minimal 1 nilai
+      const withScore = data.rows.filter(r => r.scores && Object.keys(r.scores).length > 0).length;
+      console.log('[list_nilai_daftar] siswa dengan nilai:', withScore, '/', data.rows.length);
     }
     if (!data.columns?.length) {
       const msg = 'Kolom nilai kosong. DB raw=' + (m.nilai_raw ?? '?') +
