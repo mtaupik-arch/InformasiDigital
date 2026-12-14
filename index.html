@@ -12119,7 +12119,11 @@ function renderNilaiDaftar(payload) {
   let katMin = null;
   tb.innerHTML = rows.map((r, i) => {
     const cells = columns.map(c => {
-      const v = r.scores?.[c.key];
+      const key = c.key || (String(c.jenis || '') + String(c.ke || 1));
+      let v = r.scores ? r.scores[key] : null;
+      if (v == null && r.scores && c.jenis != null) {
+        v = r.scores[String(c.jenis).toUpperCase() + String(c.ke || 1)];
+      }
       const sc = nilaiScoreClass(v);
       const disp = (v != null && v !== '') ? String(v) : '';
       const jenis = escapeHtml(String(c.jenis || ''));
@@ -12206,6 +12210,9 @@ async function loadNilaiDaftar() {
     renderNilaiDaftar(data);
     const m = data.meta || {};
     console.log('[list_nilai_daftar meta]', m);
+    if (data.rows?.length) {
+      console.log('[list_nilai_daftar sample scores]', data.rows[0]?.nama, data.rows[0]?.scores);
+    }
     if (!data.columns?.length) {
       const msg = 'Kolom nilai kosong. DB raw=' + (m.nilai_raw ?? '?') +
         ' · setelah filter=' + (m.nilai_count ?? '?') +
