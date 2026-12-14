@@ -12383,6 +12383,32 @@ async function saveNilaiDaftar() {
       }
     }
     if (total > 0) {
+      // Optimistic: tulis skor ke payload lokal supaya tidak "hilang" sebelum reload selesai
+      try {
+        if (_nilaiDaftarPayload && Array.isArray(_nilaiDaftarPayload.rows)) {
+          for (const g of groups.values()) {
+            const slot = g.jenis + String(g.ke);
+            for (const row of g.rows) {
+              const sid = row.siswa_id != null ? String(row.siswa_id) : '';
+              const nisn = String(row.nisn || '').replace(/\D/g, '');
+              const target = _nilaiDaftarPayload.rows.find(r =>
+                (sid && String(r.siswa_id) === sid) ||
+                (nisn && String(r.nisn || '').replace(/\D/g, '') === nisn)
+              );
+              if (!target) continue;
+              if (!target.scores) target.scores = {};
+              if (row.nilai == null && row.clear) delete target.scores[slot];
+              else if (row.nilai != null) target.scores[slot] = row.nilai;
+            }
+            // pastikan kolom ada
+            if (!_nilaiDaftarPayload.columns) _nilaiDaftarPayload.columns = [];
+            if (!_nilaiDaftarPayload.columns.some(c => c.key === slot || (c.jenis === g.jenis && Number(c.ke) === g.ke))) {
+              _nilaiDaftarPayload.columns.push({ jenis: g.jenis, ke: g.ke, key: slot });
+            }
+          }
+          renderNilaiDaftar(_nilaiDaftarPayload);
+        }
+      } catch (_) {}
       toast('Tersimpan ' + total + ' nilai', 'ok');
       showBigPopup('ok', 'Nilai Tersimpan', total + ' nilai berhasil disimpan dari Daftar Nilai.'
         + (errors.length ? '<br><small style="color:#c62828">' + errors.map(escapeHtml).join('<br>') + '</small>' : ''), 2800);
