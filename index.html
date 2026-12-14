@@ -12202,7 +12202,20 @@ async function loadNilaiDaftar() {
   if (!kelasId) { toast('Pilih kelas', 'err'); return; }
   try {
     const res = await apiCall('list_nilai_daftar', { periode_id: periodeAktifId(), mapel_id: mapelId, kelas_id: kelasId });
-    renderNilaiDaftar(res.data || { columns: [], rows: [] });
+    const data = res.data || { columns: [], rows: [] };
+    renderNilaiDaftar(data);
+    const m = data.meta || {};
+    console.log('[list_nilai_daftar meta]', m);
+    if (!data.columns?.length) {
+      const msg = 'Kolom nilai kosong. DB raw=' + (m.nilai_raw ?? '?') +
+        ' · setelah filter=' + (m.nilai_count ?? '?') +
+        ' · jenis: ' + ((m.sample_jenis || []).join(',') || '—') +
+        ' · mapel=' + (m.mapel_id || mapelId);
+      toast(msg, 'err');
+      showBigPopup('err', 'Nilai tidak terbaca', msg + '\n\nPastikan Edge Function sudah di-deploy ulang dengan index.js terbaru.', 0);
+    } else {
+      toast((data.rows?.length || 0) + ' siswa · ' + data.columns.length + ' kolom nilai', 'ok');
+    }
   } catch (e) { toast(errToText(e), 'err'); showBigPopup('err', 'Gagal Muat', errToText(e), 0); }
 }
 async function saveNilaiDaftar() {
