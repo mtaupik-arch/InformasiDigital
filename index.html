@@ -4010,6 +4010,10 @@
     </div>
     <div class="data-card nilai-panel" id="nilaiPanelDaftar" style="padding:12px;display:none">
       <div class="crud-toolbar" style="margin-bottom:10px;flex-wrap:wrap;gap:8px;align-items:center">
+        <button type="button" class="btn btn-success btn-sm" id="btnNilaiSimpanDaftar" title="Simpan perubahan nilai di daftar">💾 Simpan</button>
+        <button type="button" class="btn btn-outline btn-sm" id="btnNilaiKunciDaftar" title="Kunci nilai agar tidak bisa diedit">🔒 Kunci</button>
+        <button type="button" class="btn btn-outline btn-sm" id="btnNilaiBukaKunciDaftar" style="display:none" title="Buka kunci agar nilai bisa diedit lagi">🔓 Buka Kunci</button>
+        <span id="nilaiDaftarLockBadge" style="display:none;font-size:11px;font-weight:700;color:#c62828;background:#fce4ec;border:1px solid #ef9a9a;border-radius:8px;padding:3px 8px">🔒 Terkunci</span>
         <button type="button" class="btn btn-outline btn-sm" id="btnNilaiExportDaftar">⬇️ Export Excel</button>
         <div class="nilai-katrol-box" title="Katrol nilai: ((NR + M1×NM) / (1+M1)) × (%Hadir/100)">
           <span class="nk-label">KATROL</span>
@@ -11820,6 +11824,9 @@ function switchNilaiTab(tab) {
   const kw = document.getElementById('nilaiKeWrap');
   if (jw) jw.style.display = nilaiActiveTab === 'input' ? '' : 'none';
   if (kw) kw.style.display = nilaiActiveTab === 'input' ? '' : 'none';
+  if (nilaiActiveTab === 'daftar') {
+    try { applyNilaiDaftarLockUI(); } catch (_) {}
+  }
 }
 function getNilaiMapelKelasOptions() {
   const sess = getSession();
@@ -12065,7 +12072,7 @@ function getNilaiKatrolParams() {
 /**
  * Rumus KATROL: ((NR + M1×NM) / (1 + M1)) × (%HADIR / 100)
  * M1=0 → NR×(%HADIR/100); M1 naik → ditarik ke NM lalu × kehadiran.
- * hadirPersen 0–100; null/undefined → 100 (jangan nol-kan nilai jika data belum ada).
+ * hadirPersen: 0 tetap 0; null/undefined → 100 (data belum ada).
  */
 function hitungKatrol(nr, m1, nm, hadirPersen) {
   if (nr == null || nr === '' || nr === '—') return null;
@@ -12077,17 +12084,59 @@ function hitungKatrol(nr, m1, nm, hadirPersen) {
   const den = 1 + M1;
   if (den === 0) return n;
   let raw = (n + M1 * NM) / den;
-  let pct = hadirPersen;
-  if (pct == null || pct === '' || pct === '—') {
+  let pct;
+  if (hadirPersen === 0 || hadirPersen === '0') {
+    pct = 0;
+  } else if (hadirPersen == null || hadirPersen === '' || hadirPersen === '—') {
     pct = 100;
   } else {
-    pct = Number(pct);
+    pct = Number(hadirPersen);
     if (!Number.isFinite(pct)) pct = 100;
   }
   if (pct < 0) pct = 0;
   if (pct > 100) pct = 100;
   raw = raw * (pct / 100);
   return Math.round(Math.min(100, Math.max(0, raw)) * 100) / 100;
+}
+
+
+/** Kunci nilai Daftar Nilai (per periode+mapel+kelas) — disimpan lokal + sync ringan */
+function nilaiDaftarLockKey() {
+  const p = periodeAktifId() || 'x';
+  const m = document.getElementById('nilaiFilterMapel')?.value || '';
+  const k = document.getElementById('nilaiFilterKelas')?.value || '';
+  return 'sis_nilai_lock_' + p + '_' + m + '_' + k;
+}
+function isNilaiDaftarLocked() {
+  try { return localStorage.getItem(nilaiDaftarLockKey()) === '1'; } catch (_) { return false; }
+}
+function setNilaiDaftarLocked(on) {
+  try {
+    const key = nilaiDaftarLockKey();
+    if (on) localStorage.setItem(key, '1');
+    else localStorage.removeItem(key);
+  } catch (_) {}
+  applyNilaiDaftarLockUI();
+}
+function applyNilaiDaftarLockUI() {
+  const locked = isNilaiDaftarLocked();
+  const badge = document.getElementById('nilaiDaftarLockBadge');
+  const btnKunci = document.getElementById('btnNilaiKunciDaftar');
+  const btnBuka = document.getElementById('btnNilaiBukaKunciDaftar');
+  const btnSimpan = document.getElementById('btnNilaiSimpanDaftar');
+  if (badge) badge.style.display = locked ? '' : 'none';
+  if (btnKunci) btnKunci.style.display = locked ? 'none' : '';
+  if (btnBuka) btnBuka.style.display = locked ? '' : 'none';
+  if (btnSimpan) {
+    btnSimpan.disabled = !!locked;
+    btnSimpan.title = locked ? 'Nilai terkunci — buka kunci dulu untuk menyimpan' : 'Simpan perubahan nilai di daftar';
+  }
+  document.querySelectorAll('#tbodyNilaiDaftar .nilai-daftar-cell').forEach(inp => {
+    inp.readOnly = !!locked;
+    inp.disabled = !!locked;
+    if (locked) inp.setAttribute('title', 'Nilai terkunci');
+    else inp.removeAttribute('title');
+  });
 }
 
 function renderNilaiDaftar(payload) {
@@ -12194,6 +12243,7 @@ function renderNilaiDaftar(payload) {
       inp.dataset.dirty = '1';
     });
   });
+  applyNilaiDaftarLockUI();
 }
 
 function refreshNilaiKatrolColumn() {
@@ -12234,6 +12284,10 @@ async function saveNilaiDaftar() {
   const mapelId = document.getElementById('nilaiFilterMapel')?.value;
   const kelasId = document.getElementById('nilaiFilterKelas')?.value;
   if (!mapelId || !kelasId) { toast('Pilih mapel & kelas', 'err'); return; }
+  if (isNilaiDaftarLocked()) {
+    toast('Nilai terkunci. Buka kunci dulu untuk menyimpan perubahan.', 'err');
+    return;
+  }
   const cells = [...document.querySelectorAll('#tbodyNilaiDaftar .nilai-daftar-cell')];
   if (!cells.length) { toast('Tidak ada data untuk disimpan. Muat data dulu.', 'err'); return; }
   // group by jenis|ke
@@ -12579,6 +12633,29 @@ document.getElementById('btnNilaiImportMassal')?.addEventListener('click', () =>
 document.getElementById('nilaiImportFile')?.addEventListener('change', async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) await importNilaiFile(f, false); });
 document.getElementById('nilaiImportMassalFile')?.addEventListener('change', async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) await importNilaiFile(f, true); });
 document.getElementById('btnNilaiExportDaftar')?.addEventListener('click', exportNilaiDaftarExcel);
+document.getElementById('btnNilaiSimpanDaftar')?.addEventListener('click', () => saveNilaiDaftar());
+document.getElementById('btnNilaiKunciDaftar')?.addEventListener('click', async () => {
+  const mapelId = document.getElementById('nilaiFilterMapel')?.value;
+  const kelasId = document.getElementById('nilaiFilterKelas')?.value;
+  if (!mapelId || !kelasId) { toast('Pilih mapel & kelas, lalu Muat Data dulu', 'err'); return; }
+  if (!document.querySelectorAll('#tbodyNilaiDaftar .nilai-daftar-cell').length) {
+    toast('Muat data daftar nilai dulu sebelum mengunci', 'err'); return;
+  }
+  if (!await sisConfirm('Kunci nilai daftar ini?\n\nSetelah dikunci, nilai tidak bisa diedit/disimpan sampai dibuka kembali.')) return;
+  setNilaiDaftarLocked(true);
+  toast('Nilai dikunci', 'ok');
+});
+document.getElementById('btnNilaiBukaKunciDaftar')?.addEventListener('click', async () => {
+  if (!isNilaiDaftarLocked()) return;
+  const sess = getSession();
+  // Admin atau guru yang mengampu boleh buka kunci
+  if (!sess || (sess.role !== 'admin' && sess.role !== 'guru')) {
+    toast('Hanya Admin/Guru yang dapat buka kunci', 'err'); return;
+  }
+  if (!await sisConfirm('Buka kunci nilai daftar ini agar bisa diedit lagi?')) return;
+  setNilaiDaftarLocked(false);
+  toast('Kunci dibuka', 'ok');
+});
 
 function stepNilaiKatrolM1(delta) {
   const inp = document.getElementById('nilaiKatrolM1');
