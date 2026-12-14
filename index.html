@@ -12100,7 +12100,10 @@ function renderNilaiDaftar(payload) {
   const cnt = document.getElementById('nilaiDaftarCount');
   const nminEl = document.getElementById('nilaiKatrolNMin');
   if (!thead || !tb) return;
-  if (cnt) cnt.textContent = (rows.length || 0) + ' siswa';
+  if (cnt) {
+    const nCol = columns.length;
+    cnt.textContent = (rows.length || 0) + ' siswa' + (nCol ? (' · ' + nCol + ' kolom nilai') : ' · belum ada kolom nilai');
+  }
   const { m1, nm } = getNilaiKatrolParams();
   const colHeads = columns.map(c => `<th class="col-score">${escapeHtml(c.key)}</th>`).join('');
   thead.innerHTML = `<tr>
@@ -12130,14 +12133,24 @@ function renderNilaiDaftar(payload) {
           value="${escapeHtml(disp)}" />
       </td>`;
     }).join('');
-    const nr = r.nr != null ? (Math.round(Number(r.nr) * 100) / 100) : null;
+    let nr = r.nr != null && r.nr !== '' ? Number(r.nr) : null;
+    if (nr == null || !Number.isFinite(nr)) {
+      if (r.nrh != null && Number.isFinite(Number(r.nrh))) nr = Number(r.nrh);
+      else if (r.scores && r.scores.NRH != null) nr = Number(r.scores.NRH);
+    }
+    if (nr != null && Number.isFinite(nr)) nr = Math.round(nr * 100) / 100;
+    else nr = null;
+    // Jika tidak ada kolom nilai sama sekali, jangan tampilkan NR=0 palsu
+    if (nr === 0 && !columns.length) nr = null;
+    const hasScore = columns.some(c => r.scores && r.scores[c.key] != null && r.scores[c.key] !== '');
+    if (nr === 0 && columns.length && !hasScore && (r.nrh == null || Number(r.nrh) === 0)) nr = null;
     const nrDisp = nr != null ? nr : '—';
     const nrCls = nilaiScoreClass(nr);
     let hadirPct = r.hadir_persen;
     if (hadirPct != null && hadirPct !== '' && Number.isFinite(Number(hadirPct))) {
       hadirPct = Math.round(Number(hadirPct) * 100) / 100;
     } else {
-      hadirPct = null;
+      hadirPct = null; // → hitungKatrol pakai 100%
     }
     const hadirDisp = hadirPct != null ? (hadirPct + '%') : '—';
     const hadirCls = hadirPct != null ? nilaiScoreClass(hadirPct) : '';
