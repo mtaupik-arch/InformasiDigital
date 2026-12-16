@@ -5715,10 +5715,12 @@ async function refreshStoreFromDb(forceOrOpts) {
   try {
     const hasLocal = (store.sesi && store.sesi.length) || (store.kelas && store.kelas.length) || (store.mapel && store.mapel.length);
     const age = Date.now() - _getBootCacheAt();
-    if (!force && hasLocal && age >= 0 && age < BOOT_TTL_MS) {
-      // pakai cache lokal — tidak memanggil API
+    const sess = (typeof getSession === 'function') ? getSession() : null;
+    const needSiswa = sess && (sess.role === 'admin' || sess.role === 'guru') && !(store.siswa && store.siswa.length);
+    // Jangan pakai cache jika admin/guru tapi daftar siswa kosong
+    if (!force && !needSiswa && hasLocal && age >= 0 && age < BOOT_TTL_MS) {
       try {
-        const s = getSession();
+        const s = sess;
         if (s && s.role) applyRoleMenus(s.role);
         else updateWaliMenuVisibility(null);
         try { refreshKegiatanMenuVisibility(); } catch (_) {}
@@ -6400,7 +6402,7 @@ async function doLogin() {
         }
         await refreshStoreFromDb();
         const active = document.querySelector('.page.active');
-        if (active?.id === 'page-data-siswa') renderSiswa();
+        if (active?.id === 'page-data-siswa') loadAndRenderSiswa(false);
         if (active?.id === 'page-data-guru') renderGuru();
         if (active?.id === 'page-data-lulusan') renderLulusan();
         if (active?.id === 'page-periode') renderPeriode();
@@ -7441,7 +7443,7 @@ function navigate(page, opts = {}) {
   if (target === 'data-sekolah') runPage(() => initDataSekolahPage());
   if (target === 'profil-saya') runPage(() => initProfilSayaPage());
   if (target === 'edit-profil-user') runPage(() => initEditProfilUserPage());
-  if (target === 'data-siswa') runPage(() => renderSiswa());
+  if (target === 'data-siswa') runPage(() => loadAndRenderSiswa(true));
   if (target === 'data-guru') runPage(() => renderGuru());
   if (target === 'data-lulusan') runPage(() => renderLulusan());
   if (target === 'periode') runPage(() => renderPeriode());
@@ -7813,11 +7815,17 @@ function naturalKelasKey(k) {
   return String(grade).padStart(2, '0') + '|' + rest + '|' + s;
 }
 
+/** Tampilkan Data Siswa. Tidak memfilter ketat by periode_id (master data). */
 function renderSiswa(filter) {
   updatePeriodeBadges();
   const q = (filter || document.getElementById('searchSiswa')?.value || '').toLowerCase();
-  const aktif = getActivePeriode();
-  let rows = store.siswa.filter(s => !aktif || s.periode_id === aktif.id || !s.periode_id);
+  // Master siswa: tampilkan semua non-lulus dari store (periode hanya info badge)
+  let rows = (store.siswa || []).filter(s => {
+    const st = String(s.status || 'Aktif').toLowerCase();
+    if (st === 'lulus' || st === 'nonaktif') return false;
+    if (s.is_active === false) return false;
+    return true;
+  });
   if (q) {
     rows = rows.filter(s =>
       (s.nama||'').toLowerCase().includes(q) ||
@@ -7827,6 +7835,7 @@ function renderSiswa(filter) {
   }
   rows = rows.slice().sort(sortSiswaByKelasNama);
   const tb = document.getElementById('tbodySiswa');
+  if (!tb) return;
   if (!rows.length) {
     tb.innerHTML = '<tr class="empty-row"><td colspan="13">Belum ada data siswa</td></tr>';
     return;
@@ -7850,6 +7859,30 @@ function renderSiswa(filter) {
         <button type="button" class="btn btn-danger btn-sm" data-del="siswa" data-id="${s.id}">🗑️</button>
       </td>
     </tr>`).join('');
+}
+
+/** Muat ulang siswa dari server (list_siswa) lalu render */
+async function loadAndRenderSiswa(force) {
+  const tb = document.getElementById('tbodySiswa');
+  if (tb && (!(store.siswa || []).length || force)) {
+    tb.innerHTML = '<tr class="empty-row"><td colspan="13">Memuat data siswa…</td></tr>';
+  }
+  try {
+    if (!(store.siswa || []).length || force) {
+      try {
+        const res = await apiCall('list_siswa', {});
+        if (res?.data && Array.isArray(res.data)) {
+          store.siswa = res.data;
+          try { saveStore(store); } catch (_) {}
+        }
+      } catch (e1) {
+        console.warn('list_siswa', e1);
+        try { await refreshStoreFromDb(true); } catch (_) {}
+      }
+    }
+  } finally {
+    renderSiswa(document.getElementById('searchSiswa')?.value || '');
+  }
 }
 
 function sortByDuk(a, b) {
