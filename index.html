@@ -3692,11 +3692,14 @@
     <div class="data-card" style="padding:12px">
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
         <b style="font-size:13px;color:var(--primary)">Hari Libur</b>
-        <button type="button" class="btn btn-primary btn-sm" id="btnLiburTambah">+ Tambah</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btnLiburTambah">+ Tambah / Rentang</button>
         <button type="button" class="btn btn-outline btn-sm" id="btnLiburHapus" style="color:#c62828;border-color:#ef9a9a">🗑</button>
         <span class="spacer"></span>
         <span style="font-size:11px;color:#888" id="liburCountLabel">0 data</span>
       </div>
+      <p style="font-size:11.5px;color:#666;margin:0 0 10px;line-height:1.4">
+        Bisa input <b>satu tanggal</b> atau <b>rentang</b> (mis. Libur Semester 19 Des – 4 Jan) sekaligus.
+      </p>
       <div class="data-table-wrap">
         <table class="data-table" id="tableLibur" style="min-width:420px">
           <thead>
@@ -10340,12 +10343,46 @@ function openSesiForm(id) {
 function openLiburForm() {
   crudState = { entity: 'hari_libur', id: null };
   document.getElementById('crudModalTitle').textContent = 'Tambah Hari Libur';
+  const t = todayStr();
   document.getElementById('crudModalBody').innerHTML = `
     <div class="form-grid">
-      <div class="form-group"><label>Tanggal *</label><input type="date" name="tanggal" value="${todayStr()}" required /></div>
-      <div class="form-group full"><label>Keterangan</label><input name="keterangan" placeholder="Libur Hari Sabtu" /></div>
-    </div>`;
+      <div class="form-group">
+        <label>Tanggal dari *</label>
+        <input type="date" name="tanggal_dari" id="liburTanggalDari" value="${t}" required />
+      </div>
+      <div class="form-group">
+        <label>Tanggal sampai *</label>
+        <input type="date" name="tanggal_sampai" id="liburTanggalSampai" value="${t}" required />
+      </div>
+      <div class="form-group full">
+        <label>Keterangan</label>
+        <input name="keterangan" id="liburKeterangan" placeholder="Contoh: Libur Semester Ganjil" />
+      </div>
+    </div>
+    <p style="font-size:11.5px;color:#555;margin-top:10px;line-height:1.45">
+      Isi <b>tanggal dari</b> dan <b>tanggal sampai</b> untuk libur beruntun (mis. 19 Des – 4 Jan).
+      Sistem akan menyimpan <b>setiap tanggal</b> dalam rentang tersebut otomatis (maks. 120 hari).
+      Untuk 1 hari saja, isi tanggal dari = tanggal sampai.
+    </p>
+    <p id="liburRangeHint" style="font-size:12px;color:#1565c0;margin-top:6px;font-weight:600"></p>`;
   document.getElementById('crudModal').classList.add('active');
+  const updateHint = () => {
+    const a = document.getElementById('liburTanggalDari')?.value || '';
+    const b = document.getElementById('liburTanggalSampai')?.value || '';
+    const hint = document.getElementById('liburRangeHint');
+    if (!hint || !a || !b) return;
+    if (b < a) { hint.style.color = '#c62828'; hint.textContent = '⚠ Tanggal sampai lebih awal dari tanggal dari'; return; }
+    const d0 = new Date(a + 'T00:00:00');
+    const d1 = new Date(b + 'T00:00:00');
+    const n = Math.round((d1 - d0) / 86400000) + 1;
+    hint.style.color = n > 120 ? '#c62828' : '#1565c0';
+    hint.textContent = n > 120
+      ? ('⚠ Rentang ' + n + ' hari melebihi batas 120 hari')
+      : ('Akan menyimpan ' + n + ' hari libur (' + a + ' s/d ' + b + ')');
+  };
+  document.getElementById('liburTanggalDari')?.addEventListener('change', updateHint);
+  document.getElementById('liburTanggalSampai')?.addEventListener('change', updateHint);
+  updateHint();
 }
 
 async function saveFormSesiLiburHook() {
@@ -10373,15 +10410,33 @@ async function saveFormSesiLiburHook() {
     return;
   }
   if (entity === 'hari_libur') {
-    if (!data.tanggal) { toast('Tanggal wajib', 'err'); return; }
+    const dari = data.tanggal_dari || data.tanggal || '';
+    const sampai = data.tanggal_sampai || data.tanggal_dari || data.tanggal || '';
+    if (!dari) { toast('Tanggal dari wajib', 'err'); return; }
+    if (!sampai) { toast('Tanggal sampai wajib', 'err'); return; }
+    if (sampai < dari) { toast('Tanggal sampai tidak boleh sebelum tanggal dari', 'err'); return; }
     try {
-      await apiCall('save_hari_libur', { row: data });
-      await refreshStoreFromDb();
+      const res = await apiCall('save_hari_libur', {
+        row: {
+          tanggal_dari: dari,
+          tanggal_sampai: sampai,
+          keterangan: data.keterangan || null,
+        },
+      });
+      await refreshStoreFromDb(true);
       closeForm();
-      toast('Hari libur tersimpan di database', 'ok');
+      const n = Number(res.saved || 1);
+      toast(n > 1
+        ? (n + ' hari libur tersimpan (' + dari + ' s/d ' + sampai + ')')
+        : 'Hari libur tersimpan di database', 'ok');
+      showBigPopup('ok', 'Hari Libur Tersimpan', n > 1
+        ? ('Berhasil menambahkan <b>' + n + '</b> tanggal libur:<br>' + dari + ' s/d ' + sampai
+           + (data.keterangan ? '<br><i>' + escapeHtml(data.keterangan) + '</i>' : ''))
+        : ('Tanggal ' + dari + ' ditandai sebagai hari libur.'), 3200);
       renderLiburTable();
+      if (typeof renderDashboard === 'function') renderDashboard();
     } catch (e) {
-      toast('Gagal: ' + e.message, 'err');
+      toast('Gagal: ' + errToText(e), 'err');
     }
   }
 }
