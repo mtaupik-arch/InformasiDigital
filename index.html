@@ -4094,6 +4094,8 @@
         <button type="button" class="btn btn-success btn-sm" id="btnNilaiSimpanDaftar" title="Simpan semua jenis penilaian yang diedit">💾 Simpan</button>
         <button type="button" class="btn btn-outline btn-sm" id="btnNilaiEdit" title="Buka kunci agar nilai dapat diedit">✏️ Edit Nilai</button>
         <button type="button" class="btn btn-outline btn-sm" id="btnNilaiKunci" title="Kunci agar nilai tidak berubah karena terklik tidak sengaja">🔒 Kunci Nilai</button>
+        <button type="button" class="btn btn-success btn-sm" id="btnNilaiSimpanKatrol" title="Simpan kolom KATROL ke database agar tidak berubah setelah deploy">💾 Simpan KATROL</button>
+        <span id="nilaiKatrolDbStatus" style="font-size:11px;color:#666"></span>
         <span id="nilaiLockStatus" style="font-size:11px;font-weight:700;color:#c62828;display:none">🔒 Terkunci</span>
         <button type="button" class="btn btn-outline btn-sm" id="btnNilaiExportDaftar">⬇️ Export Excel</button>
         <div class="nilai-katrol-box" title="Katrol nilai: ((NR + M1×NM) / (1+M1)) × (%Hadir/100)">
@@ -12480,24 +12482,21 @@ function renderNilaiDaftar(payload) {
     }
     const hadirDisp = hadirPct != null ? (hadirPct + '%') : '—';
     const hadirCls = hadirPct != null ? nilaiScoreClass(hadirPct) : '';
-    // Prioritas: nilai KATROL tersimpan di DB; jika belum ada / mode edit → hitung live
+    // Prioritas mutlak: nilai KATROL dari DB jika ada (konsisten setelah deploy)
+    // Hitung live hanya jika: belum ada di DB, ATAU mode edit + user mengubah M1/NM (flag _nilaiKatrolLive)
     let kat = null;
     let katFromDb = false;
-    if (r.katrol != null && r.katrol !== '' && Number.isFinite(Number(r.katrol))) {
-      // Saat terkunci selalu pakai DB; saat edit pakai DB sebagai basis tapi boleh dihitung ulang via M1/NM
-      if (locked) {
-        kat = Math.round(Number(r.katrol) * 100) / 100;
-        katFromDb = true;
-      } else {
-        // mode edit: hitung ulang dari M1/NM (live), DB hanya fallback jika NR kosong
-        kat = hitungKatrol(nr, m1, nm, hadirPct);
-        if (kat == null) {
-          kat = Math.round(Number(r.katrol) * 100) / 100;
-          katFromDb = true;
-        }
-      }
+    const hasDb = r.katrol != null && r.katrol !== '' && Number.isFinite(Number(r.katrol));
+    const forceLive = !locked && !!window._nilaiKatrolLive;
+    if (hasDb && !forceLive) {
+      kat = Math.round(Number(r.katrol) * 100) / 100;
+      katFromDb = true;
     } else {
       kat = hitungKatrol(nr, m1, nm, hadirPct);
+      if (kat == null && hasDb) {
+        kat = Math.round(Number(r.katrol) * 100) / 100;
+        katFromDb = true;
+      }
     }
     if (kat != null && Number.isFinite(kat)) {
       if (katMin == null || kat < katMin) katMin = kat;
@@ -12548,7 +12547,18 @@ function renderNilaiDaftar(payload) {
     });
   });
   applyNilaiDaftarLockUI();
+  try {
+    const st = document.getElementById('nilaiKatrolDbStatus');
+    if (st) {
+      const nDb = rows.filter(r => r.katrol != null && Number.isFinite(Number(r.katrol))).length;
+      if (!rows.length) st.textContent = '';
+      else if (nDb >= rows.length) st.innerHTML = '<span style="color:#2e7d32">✓ KATROL di DB (' + nDb + '/' + rows.length + ')</span>';
+      else if (nDb > 0) st.innerHTML = '<span style="color:#ef6c00">⚠ KATROL DB sebagian (' + nDb + '/' + rows.length + ') — klik Simpan KATROL</span>';
+      else st.innerHTML = '<span style="color:#c62828">⚠ KATROL belum di DB — klik <b>Simpan KATROL</b></span>';
+    }
+  } catch (_) {}
 }
+
 
 /** Simpan semua kolom nilai yang diedit di Daftar Nilai (batch per jenis+ke) */
 async function saveNilaiDaftarBatch() {
@@ -12632,25 +12642,34 @@ async function saveKatrolDaftarToDb() {
   const data = _nilaiDaftarPayload || {};
   const rowsSrc = data.rows || [];
   const rows = [];
-  // Pakai nilai yang sedang tampil di tabel jika ada, else hitung
+  // Jika live/edit: selalu hitung ulang dari M1/NM agar yang tersimpan = yang di layar
+  // Jika tidak live: prioritaskan nilai di DOM (DB), fallback hitung
+  const forceLive = !!window._nilaiKatrolLive;
   const tb = document.getElementById('tbodyNilaiDaftar');
   const fromDom = new Map();
-  if (tb) {
+  if (tb && !forceLive) {
     tb.querySelectorAll('tr[data-nisn]').forEach(tr => {
       const nisn = tr.getAttribute('data-nisn') || '';
       const sid = tr.getAttribute('data-siswa-id') || '';
       const kd = tr.getAttribute('data-katrol');
-      if (kd !== null && kd !== '') fromDom.set(nisn || sid, Number(kd));
+      if (kd !== null && kd !== '') {
+        fromDom.set(nisn, Number(kd));
+        if (sid) fromDom.set(sid, Number(kd));
+      }
     });
   }
   for (const r of rowsSrc) {
     const nisn = String(r.nisn || '').replace(/\D/g, '');
     const siswaId = r.siswa_id != null ? r.siswa_id : null;
-    let kat = fromDom.get(nisn) ?? fromDom.get(String(siswaId || ''));
-    if (kat == null || !Number.isFinite(kat)) {
-      const nr = r.nr != null ? Number(r.nr) : null;
-      const hadir = r.hadir_persen;
-      kat = hitungKatrol(nr, m1, nm, hadir);
+    let kat = null;
+    if (forceLive) {
+      kat = hitungKatrol(r.nr != null ? Number(r.nr) : null, m1, nm, r.hadir_persen);
+    } else {
+      kat = fromDom.get(nisn) ?? fromDom.get(String(siswaId || ''));
+      if (kat == null || !Number.isFinite(kat)) {
+        if (r.katrol != null && Number.isFinite(Number(r.katrol))) kat = Number(r.katrol);
+        else kat = hitungKatrol(r.nr != null ? Number(r.nr) : null, m1, nm, r.hadir_persen);
+      }
     }
     if (kat == null || !Number.isFinite(Number(kat))) continue;
     rows.push({
@@ -12997,12 +13016,37 @@ document.getElementById('btnNilaiExportDaftar')?.addEventListener('click', expor
 document.getElementById('btnNilaiSimpanDaftar')?.addEventListener('click', () => { saveNilaiDaftarBatch().catch(e => console.warn(e)); });
 document.getElementById('btnNilaiEdit')?.addEventListener('click', () => { editNilaiDaftar().catch(e => console.warn(e)); });
 document.getElementById('btnNilaiKunci')?.addEventListener('click', () => { kunciNilaiDaftar().catch(e => console.warn(e)); });
+document.getElementById('btnNilaiSimpanKatrol')?.addEventListener('click', async () => {
+  const btn = document.getElementById('btnNilaiSimpanKatrol');
+  if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan…'; }
+  try {
+    // pastikan tampilan pakai hitungan live jika user sudah ubah M1
+    if (window._nilaiKatrolLive && _nilaiDaftarPayload) {
+      const lockedWas = _nilaiDaftarLocked;
+      // force recompute into DOM data-katrol
+      window._nilaiKatrolLive = true;
+      renderNilaiDaftar(_nilaiDaftarPayload);
+    }
+    const res = await saveKatrolDaftarToDb();
+    window._nilaiKatrolLive = false;
+    const n = Number(res?.saved || 0) + Number(res?.updated || 0);
+    toast('KATROL tersimpan ke database' + (n ? ' (' + n + ')' : ''), 'ok');
+    showBigPopup('ok', 'KATROL Tersimpan', 'Nilai KATROL sudah di database. Setelah deploy/refresh nilai tetap sama.<br>Lanjutkan dengan <b>Kunci Nilai</b> agar tidak terubah tidak sengaja.', 3500);
+    await loadNilaiDaftar();
+  } catch (e) {
+    toast(errToText(e), 'err');
+    showBigPopup('err', 'Gagal Simpan KATROL', errToText(e), 0);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '💾 Simpan KATROL'; }
+  }
+});
 
 function stepNilaiKatrolM1(delta) {
   if (typeof _nilaiDaftarLocked !== 'undefined' && _nilaiDaftarLocked) {
     toast('Nilai terkunci — KATROL tidak aktif. Tekan Edit Nilai + password.', 'err');
     return;
   }
+  window._nilaiKatrolLive = true; // hitung ulang sampai disimpan ke DB
   const inp = document.getElementById('nilaiKatrolM1');
   if (!inp) return;
   let v = Number(inp.value);
