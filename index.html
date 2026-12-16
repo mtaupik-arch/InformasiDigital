@@ -11995,10 +11995,19 @@ async function kunciNilaiDaftar() {
     toast('Password tidak cocok', 'err');
     return;
   }
+  // Simpan KATROL ke DB dulu agar nilai final tidak hilang
+  try {
+    toast('Menyimpan KATROL ke database…', 'ok');
+    await saveKatrolDaftarToDb();
+  } catch (e) {
+    toast('Gagal simpan KATROL: ' + errToText(e), 'err');
+    showBigPopup('err', 'Gagal Simpan KATROL', 'Kunci dibatalkan. ' + errToText(e), 0);
+    return;
+  }
   saveNilaiDaftarLockState(true, String(pw).trim());
   if (_nilaiDaftarPayload) renderNilaiDaftar(_nilaiDaftarPayload);
-  toast('Daftar nilai dikunci', 'ok');
-  showBigPopup('ok', 'Nilai Terkunci', 'Semua kolom penilaian terkunci. Buka lewat <b>Edit Nilai</b> + password.', 2800);
+  toast('Daftar nilai dikunci & KATROL tersimpan', 'ok');
+  showBigPopup('ok', 'Nilai Terkunci', 'KATROL sudah disimpan ke database. Nilai tidak berubah setelah refresh atau deploy ulang.<br>Buka lewat <b>Edit Nilai</b> + password.', 3200);
 }
 async function editNilaiDaftar() {
   if (!_nilaiDaftarLocked) {
@@ -12269,6 +12278,31 @@ async function saveNilaiInput() {
 /** Payload terakhir daftar nilai (untuk hitung ulang KATROL tanpa reload API) */
 let _nilaiDaftarPayload = null;
 
+/** Key penyimpanan parameter KATROL (M1, NM) per konteks */
+function nilaiKatrolParamKey() {
+  const periode = periodeAktifId() || 'x';
+  const mapelId = document.getElementById('nilaiFilterMapel')?.value || '';
+  const kelasId = document.getElementById('nilaiFilterKelas')?.value || '';
+  return 'sis_katrol_params_' + periode + '_' + mapelId + '_' + kelasId;
+}
+function loadNilaiKatrolParamsToForm() {
+  try {
+    const raw = localStorage.getItem(nilaiKatrolParamKey());
+    if (!raw) return;
+    const o = JSON.parse(raw);
+    const elM1 = document.getElementById('nilaiKatrolM1');
+    const elNm = document.getElementById('nilaiKatrolNM');
+    if (elM1 && o.m1 != null && Number.isFinite(Number(o.m1))) elM1.value = String(Number(o.m1));
+    if (elNm && o.nm != null && Number.isFinite(Number(o.nm))) elNm.value = String(Number(o.nm));
+  } catch (_) {}
+}
+function saveNilaiKatrolParamsFromForm() {
+  try {
+    const { m1, nm } = getNilaiKatrolParams();
+    localStorage.setItem(nilaiKatrolParamKey(), JSON.stringify({ m1, nm, at: new Date().toISOString() }));
+  } catch (_) {}
+}
+
 /** Baca parameter katrol dari form */
 function getNilaiKatrolParams() {
   let m1 = Number(document.getElementById('nilaiKatrolM1')?.value);
@@ -12364,13 +12398,34 @@ function renderNilaiDaftar(payload) {
     }
     const hadirDisp = hadirPct != null ? (hadirPct + '%') : '—';
     const hadirCls = hadirPct != null ? nilaiScoreClass(hadirPct) : '';
-    const kat = hitungKatrol(nr, m1, nm, hadirPct);
+    // Prioritas: nilai KATROL tersimpan di DB; jika belum ada / mode edit → hitung live
+    let kat = null;
+    let katFromDb = false;
+    if (r.katrol != null && r.katrol !== '' && Number.isFinite(Number(r.katrol))) {
+      // Saat terkunci selalu pakai DB; saat edit pakai DB sebagai basis tapi boleh dihitung ulang via M1/NM
+      if (locked) {
+        kat = Math.round(Number(r.katrol) * 100) / 100;
+        katFromDb = true;
+      } else {
+        // mode edit: hitung ulang dari M1/NM (live), DB hanya fallback jika NR kosong
+        kat = hitungKatrol(nr, m1, nm, hadirPct);
+        if (kat == null) {
+          kat = Math.round(Number(r.katrol) * 100) / 100;
+          katFromDb = true;
+        }
+      }
+    } else {
+      kat = hitungKatrol(nr, m1, nm, hadirPct);
+    }
     if (kat != null && Number.isFinite(kat)) {
       if (katMin == null || kat < katMin) katMin = kat;
     }
     const katDisp = kat != null ? kat : '—';
     const katCls = nilaiScoreClass(kat);
-    return `<tr data-siswa-id="${escapeHtml(String(r.siswa_id || r.id || ''))}" data-nisn="${escapeHtml(String(r.nisn || ''))}">
+    const katTitle = katFromDb
+      ? 'KATROL tersimpan di database (terkunci/konsisten)'
+      : '((NR+M1×NM)/(1+M1))×(%Hadir/100)';
+    return `<tr data-siswa-id="${escapeHtml(String(r.siswa_id || r.id || ''))}" data-nisn="${escapeHtml(String(r.nisn || ''))}" data-katrol="${kat != null ? escapeHtml(String(kat)) : ''}">
       <td class="col-no">${i + 1}</td>
       <td class="col-nisn" title="NISN disamarkan">${maskNisn(String(r.nisn || ''))}</td>
       <td class="col-nama" title="${escapeHtml(r.nama || '')}">${escapeHtml(r.nama || '')}</td>
@@ -12378,7 +12433,7 @@ function renderNilaiDaftar(payload) {
       ${cells}
       <td class="col-nr ${nrCls}">${escapeHtml(String(nrDisp))}</td>
       <td class="col-hadir ${hadirCls}" title="Persen kehadiran">${escapeHtml(String(hadirDisp))}</td>
-      <td class="col-katrol ${katCls}" title="((NR+M1×NM)/(1+M1))×(%Hadir/100)">${escapeHtml(String(katDisp))}</td>
+      <td class="col-katrol ${katCls}" title="${escapeHtml(katTitle)}">${escapeHtml(String(katDisp))}${katFromDb ? ' <span style="font-size:9px;color:#888">DB</span>' : ''}</td>
     </tr>`;
   }).join('');
   if (nminEl) {
@@ -12464,8 +12519,15 @@ async function saveNilaiDaftarBatch() {
       });
       total += Number(res.saved || 0) + Number(res.updated || 0) || g.rows.length;
     }
-    toast('Tersimpan ' + total + ' nilai (' + groups.size + ' jenis/kolom)', 'ok');
-    showBigPopup('ok', 'Nilai Tersimpan', 'Semua kolom yang diedit berhasil disimpan. NR & KATROL akan dihitung ulang.', 2500);
+    // setelah skor tersimpan, simpan juga KATROL ke DB agar konsisten
+    try {
+      await saveKatrolDaftarToDb();
+    } catch (eKat) {
+      console.warn('save katrol', eKat);
+      toast('Nilai skor tersimpan, tetapi KATROL gagal disimpan: ' + errToText(eKat), 'err');
+    }
+    toast('Tersimpan ' + total + ' nilai (' + groups.size + ' jenis/kolom) + KATROL', 'ok');
+    showBigPopup('ok', 'Nilai Tersimpan', 'Skor & KATROL disimpan ke database. Nilai KATROL akan tetap sama setelah muat ulang.', 2800);
     await loadNilaiDaftar();
   } catch (e) {
     toast(errToText(e), 'err');
@@ -12473,6 +12535,73 @@ async function saveNilaiDaftarBatch() {
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = '💾 Simpan'; applyNilaiDaftarLockUI(); }
   }
+}
+
+/**
+ * Simpan kolom KATROL ke tabel nilai (jenis=KATROL, penilaian_ke=1)
+ * agar tidak hilang saat refresh / deploy.
+ */
+async function saveKatrolDaftarToDb() {
+  const mapelId = document.getElementById('nilaiFilterMapel')?.value;
+  const kelasId = document.getElementById('nilaiFilterKelas')?.value;
+  if (!mapelId || !kelasId) throw new Error('Pilih mapel & kelas');
+  saveNilaiKatrolParamsFromForm();
+  const { m1, nm } = getNilaiKatrolParams();
+  const data = _nilaiDaftarPayload || {};
+  const rowsSrc = data.rows || [];
+  const rows = [];
+  // Pakai nilai yang sedang tampil di tabel jika ada, else hitung
+  const tb = document.getElementById('tbodyNilaiDaftar');
+  const fromDom = new Map();
+  if (tb) {
+    tb.querySelectorAll('tr[data-nisn]').forEach(tr => {
+      const nisn = tr.getAttribute('data-nisn') || '';
+      const sid = tr.getAttribute('data-siswa-id') || '';
+      const kd = tr.getAttribute('data-katrol');
+      if (kd !== null && kd !== '') fromDom.set(nisn || sid, Number(kd));
+    });
+  }
+  for (const r of rowsSrc) {
+    const nisn = String(r.nisn || '').replace(/\D/g, '');
+    const siswaId = r.siswa_id != null ? r.siswa_id : null;
+    let kat = fromDom.get(nisn) ?? fromDom.get(String(siswaId || ''));
+    if (kat == null || !Number.isFinite(kat)) {
+      const nr = r.nr != null ? Number(r.nr) : null;
+      const hadir = r.hadir_persen;
+      kat = hitungKatrol(nr, m1, nm, hadir);
+    }
+    if (kat == null || !Number.isFinite(Number(kat))) continue;
+    rows.push({
+      siswa_id: siswaId,
+      nisn: nisn || String(r.nisn || ''),
+      nilai: Math.round(Number(kat) * 100) / 100,
+    });
+  }
+  if (!rows.length) return { saved: 0 };
+  const res = await apiCall('save_nilai_batch', {
+    periode_id: periodeAktifId(),
+    mapel_id: mapelId,
+    kelas_id: kelasId,
+    jenis: 'KATROL',
+    penilaian_ke: 1,
+    rows,
+  });
+  // tandai payload lokal sudah tersimpan
+  if (_nilaiDaftarPayload && Array.isArray(_nilaiDaftarPayload.rows)) {
+    const byN = new Map(rows.map(x => [String(x.nisn || '').replace(/\D/g, ''), x.nilai]));
+    const byId = new Map(rows.filter(x => x.siswa_id != null).map(x => [String(x.siswa_id), x.nilai]));
+    _nilaiDaftarPayload.rows.forEach(r => {
+      const n = String(r.nisn || '').replace(/\D/g, '');
+      if (byId.has(String(r.siswa_id))) {
+        r.katrol = byId.get(String(r.siswa_id));
+        r.katrol_saved = true;
+      } else if (byN.has(n)) {
+        r.katrol = byN.get(n);
+        r.katrol_saved = true;
+      }
+    });
+  }
+  return res;
 }
 
 function refreshNilaiKatrolColumn() {
@@ -12486,6 +12615,7 @@ async function loadNilaiDaftar() {
   if (!mapelId) { toast('Pilih mapel', 'err'); return; }
   if (!kelasId) { toast('Pilih kelas', 'err'); return; }
   try {
+    loadNilaiKatrolParamsToForm();
     const res = await apiCall('list_nilai_daftar', { periode_id: periodeAktifId(), mapel_id: mapelId, kelas_id: kelasId });
     renderNilaiDaftar(res.data || { columns: [], rows: [] });
   } catch (e) { toast(errToText(e), 'err'); showBigPopup('err', 'Gagal Muat', errToText(e), 0); }
@@ -12799,6 +12929,7 @@ function stepNilaiKatrolM1(delta) {
   if (v < 0) v = 0;
   if (v > 1000) v = 1000;
   inp.value = String(v);
+  saveNilaiKatrolParamsFromForm();
   refreshNilaiKatrolColumn();
 }
 document.getElementById('btnKatrolM1Up')?.addEventListener('click', () => stepNilaiKatrolM1(0.5));
@@ -12816,6 +12947,7 @@ document.getElementById('nilaiKatrolM1')?.addEventListener('change', () => {
     if (v > 1000) v = 1000;
     inp.value = String(v);
   }
+  saveNilaiKatrolParamsFromForm();
   refreshNilaiKatrolColumn();
 });
 document.getElementById('nilaiKatrolNM')?.addEventListener('change', () => {
@@ -12831,6 +12963,7 @@ document.getElementById('nilaiKatrolNM')?.addEventListener('change', () => {
     if (v > 100) v = 100;
     inp.value = String(v);
   }
+  saveNilaiKatrolParamsFromForm();
   refreshNilaiKatrolColumn();
 });
 document.getElementById('nilaiKatrolNM')?.addEventListener('input', () => {
