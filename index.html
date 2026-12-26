@@ -3548,8 +3548,8 @@
   <div class="page" id="page-absen-mapel">
     <div class="page-title">📚 Absen Mapel <span class="periode-badge" id="badgePeriodeAbsenMapel">Periode: -</span></div>
     <p style="font-size:12px;color:#555;margin:0 0 10px;line-height:1.45">
-      Absensi <b>per mapel &amp; kelas</b> (jam pelajaran). Terpisah dari absensi gerbang/sekolah.
-      Siswa yang absen gerbang tetapi tidak ikut mapel akan muncul di daftar <b>Belum absen</b>.
+      Absensi <b>per mapel &amp; kelas</b> (jam pelajaran). Tabel kiri = <b>rekap periode</b>.
+      Setelah semua sesi hari ini tutup, yang belum absen mapel otomatis berstatus <b>Alpa</b>.
     </p>
     <div class="card" style="padding:12px;margin-bottom:10px">
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end">
@@ -3563,52 +3563,71 @@
           <label style="font-size:11px;font-weight:600;color:#555;display:block;margin-bottom:3px">Tanggal</label>
           <input type="date" id="amTanggal" class="search-box" style="min-width:140px" />
         </div>
-        <div>
-          <label style="font-size:11px;font-weight:600;color:#555;display:block;margin-bottom:3px">Status scan</label>
-          <select id="amStatus" class="search-box" style="min-width:110px">
-            <option value="Hadir">Hadir</option>
-            <option value="Izin">Izin</option>
-            <option value="Sakit">Sakit</option>
-            <option value="Tidak Hadir">Tidak Hadir</option>
-            <option value="Alpa">Alpa</option>
-          </select>
-        </div>
         <button type="button" class="btn btn-primary btn-sm" id="btnAmMuat">Muat Data</button>
         <span id="amMeta" style="font-size:12px;color:#666"></span>
       </div>
     </div>
     <div class="card" style="padding:12px;margin-bottom:10px">
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px">
-        <b style="font-size:13px;color:var(--primary)">Scan / Input NISN</b>
-        <span style="font-size:11px;color:#888">Kamera atau ketik NISN lalu Enter</span>
+        <b style="font-size:13px;color:var(--primary)">Scan / Input NISN (Hadir)</b>
+        <span style="font-size:11px;color:#888">Kamera atau ketik NISN lalu Enter · status = Hadir</span>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
         <input type="text" id="amNisnInput" inputmode="numeric" autocomplete="off" placeholder="NISN 10 digit"
           style="flex:1;min-width:160px;max-width:240px;padding:10px 12px;border:1.5px solid #cfd8dc;border-radius:8px;font-size:16px;letter-spacing:2px;text-align:center" />
-        <button type="button" class="btn btn-success btn-sm" id="btnAmScanNisn">✓ Catat</button>
+        <button type="button" class="btn btn-success btn-sm" id="btnAmScanNisn">✓ Catat Hadir</button>
         <button type="button" class="btn btn-outline btn-sm" id="btnAmCam">📷 Kamera</button>
         <button type="button" class="btn btn-outline btn-sm" id="btnAmCamStop" style="display:none">Tutup Kamera</button>
       </div>
       <div id="amQrReader" style="margin-top:10px;max-width:360px"></div>
       <div id="amResult" class="absen-result" style="margin-top:8px"></div>
     </div>
+    <div class="card" style="padding:12px;margin-bottom:10px;border:1px solid #ffe082;background:#fffde7">
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px">
+        <b style="font-size:13px;color:#ef6c00">🤒 Input Izin / Sakit (Mapel)</b>
+        <span style="font-size:11px;color:#888">Seperti absensi umum — status diterapkan untuk mapel &amp; tanggal terpilih</span>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end">
+        <div>
+          <label style="font-size:11px;font-weight:600;color:#555;display:block;margin-bottom:3px">Status</label>
+          <select id="amIzinStatus" class="search-box" style="min-width:110px">
+            <option value="Izin">Izin</option>
+            <option value="Sakit">Sakit</option>
+          </select>
+        </div>
+        <div style="flex:1;min-width:180px;position:relative">
+          <label style="font-size:11px;font-weight:600;color:#555;display:block;margin-bottom:3px">Cari Nama / NISN</label>
+          <input type="text" id="amIzinKode" class="search-box" style="width:100%" autocomplete="off" placeholder="Ketik nama atau NISN…" />
+          <input type="hidden" id="amIzinKodeResolved" value="" />
+          <div id="amIzinSuggest" class="izin-suggest" style="display:none"></div>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" id="btnAmIzinSimpan">💾 Simpan Izin/Sakit</button>
+      </div>
+      <div id="amIzinResult" style="margin-top:8px;font-size:13px"></div>
+    </div>
     <div class="grid-2" style="gap:12px">
       <div class="data-card" style="padding:0">
-        <div style="padding:10px 12px;border-bottom:1px solid #e8edf3;display:flex;align-items:center;gap:8px">
-          <b style="font-size:13px;color:#2e7d32">✓ Sudah absen mapel</b>
+        <div style="padding:10px 12px;border-bottom:1px solid #e8edf3;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <b style="font-size:13px;color:#1565c0">📊 Rekap Absen Mapel (Periode)</b>
           <span class="spacer"></span>
-          <span id="amHadirCount" style="font-size:11px;color:#888">0</span>
+          <span id="amRekapRange" style="font-size:11px;color:#888"></span>
+          <span id="amHadirCount" style="font-size:11px;color:#888">0 siswa</span>
         </div>
         <div class="data-table-wrap">
-          <table class="data-table">
-            <thead><tr><th>No</th><th>NISN</th><th>Nama</th><th>Jam</th><th>Status</th><th></th></tr></thead>
-            <tbody id="tbodyAmHadir"><tr class="empty-row"><td colspan="6">Pilih mapel/kelas lalu Muat Data</td></tr></tbody>
+          <table class="data-table" id="tableAmRekap">
+            <thead>
+              <tr>
+                <th>No</th><th>NISN</th><th>Nama</th>
+                <th>Hadir</th><th>Izin</th><th>Sakit</th><th>Alpa</th><th>Jml</th><th>%</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyAmHadir"><tr class="empty-row"><td colspan="9">Pilih mapel/kelas lalu Muat Data</td></tr></tbody>
           </table>
         </div>
       </div>
       <div class="data-card" style="padding:0">
         <div style="padding:10px 12px;border-bottom:1px solid #e8edf3;display:flex;align-items:center;gap:8px">
-          <b style="font-size:13px;color:#c62828">⚠ Belum absen mapel</b>
+          <b style="font-size:13px;color:#c62828">⚠ Belum absen mapel (hari ini)</b>
           <span class="spacer"></span>
           <span id="amBelumCount" style="font-size:11px;color:#888">0</span>
         </div>
@@ -4555,17 +4574,6 @@
     <div class="page-title">📋 Cek Syarat Naik Kelas / Lulus
       <span class="periode-badge" id="badgePeriodeSyarat">—</span>
     </div>
-    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-bottom:10px;padding:10px 12px;background:#fff;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.06)">
-      <div>
-        <label style="font-size:11px;font-weight:600;color:#555;display:block;margin-bottom:3px">Tahun Ajaran</label>
-        <select id="syaratFilterTA" class="search-box" style="min-width:110px"></select>
-      </div>
-      <div>
-        <label style="font-size:11px;font-weight:600;color:#555;display:block;margin-bottom:3px">Periode</label>
-        <select id="syaratFilterPeriode" class="search-box" style="min-width:150px"></select>
-      </div>
-      <span style="font-size:11px;color:#666;padding-bottom:6px">Data absensi dihitung hanya untuk periode ini</span>
-    </div>
     <div id="syaratPrintBar" class="syarat-print-bar" style="display:none;margin-bottom:10px;gap:8px;flex-wrap:wrap;align-items:center">
       <button type="button" class="btn btn-outline btn-sm" id="btnSyaratPrintOne">🖨 Cetak Siswa Ini</button>
       <button type="button" class="btn btn-primary btn-sm" id="btnSyaratPrintKelas">🖨 Cetak Semua Kelas Wali</button>
@@ -4640,17 +4648,6 @@
   <div class="page" id="page-nilai-saya">
     <div class="page-title">📈 Lihat Nilai Saya
       <span class="periode-badge" id="badgePeriodeNilaiSaya">—</span>
-    </div>
-    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-bottom:10px;padding:10px 12px;background:#fff;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.06)">
-      <div>
-        <label style="font-size:11px;font-weight:600;color:#555;display:block;margin-bottom:3px">Tahun Ajaran</label>
-        <select id="nsFilterTA" class="search-box" style="min-width:110px"></select>
-      </div>
-      <div>
-        <label style="font-size:11px;font-weight:600;color:#555;display:block;margin-bottom:3px">Periode</label>
-        <select id="nsFilterPeriode" class="search-box" style="min-width:150px"></select>
-      </div>
-      <span style="font-size:11px;color:#666;padding-bottom:6px">Nilai &amp; kehadiran hanya periode ini</span>
     </div>
     <div id="nsPrintBar" class="syarat-print-bar" style="display:none;margin-bottom:10px;gap:8px;flex-wrap:wrap;align-items:center">
       <button type="button" class="btn btn-outline btn-sm" id="btnNsPrintOne">🖨 Cetak Siswa Ini</button>
@@ -14106,7 +14103,7 @@ async function loadNilaiSaya(nisn) {
   const tb = document.getElementById('tbodyNilaiSaya');
   if (tb) tb.innerHTML = `<tr><td colspan="6" style="padding:14px;color:#888">Memuat nilai…</td></tr>`;
   try {
-    const res = await apiCall('nilai_saya', { nisn: nisn || '', periode_id: (document.getElementById('nsFilterPeriode')?.value || getSelectedPeriodeId() || periodeAktifId() || null) });
+    const res = await apiCall('nilai_saya', { nisn: nisn || '' });
     _lastNilaiPayload = res.data || res;
     renderNilaiSaya(_lastNilaiPayload);
   } catch (e) {
@@ -14450,19 +14447,8 @@ document.getElementById('btnNsemExport')?.addEventListener('click', () => {
 
 async function initNilaiSayaPage() {
   updatePeriodeBadges();
-  try {
-    fillPeriodeFilterSelects({
-      taSelId: 'nsFilterTA',
-      periodeSelId: 'nsFilterPeriode',
-      onChange: () => {
-        updatePeriodeBadges();
-        const nisn = (getSession()?.user?.nisn || document.getElementById('nsNisn')?.textContent || '').replace(/\D/g, '');
-        if (nisn && nisn.length >= 5) loadNilaiSaya(nisn);
-      },
-    });
-  } catch (_) {}
   const badge = document.getElementById('badgePeriodeNilaiSaya');
-  const aktif = getSelectedPeriode() || getActivePeriode();
+  const aktif = getActivePeriode();
   if (badge) badge.textContent = aktif ? `${aktif.tahun_ajaran || ''} · ${aktif.semester || ''}` : '—';
 
   const sess = getSession();
@@ -14741,8 +14727,12 @@ async function loadAbsenMapelData() {
       mapel_id: am.mapel_id,
       kelas_id: am.kelas_id,
       tanggal,
+      periode_id: getSelectedPeriodeId() || periodeAktifId() || null,
     });
     renderAbsenMapelTables(res);
+    if (res?.meta?.auto_alpa > 0) {
+      toast(res.meta.auto_alpa + ' siswa otomatis Alpa (sesi sudah tutup)', 'ok');
+    }
   } catch (e) {
     toast(errToText(e), 'err');
     showBigPopup('err', 'Gagal Muat', errToText(e) + '<br><small>Pastikan tabel <b>absensi_mapel</b> sudah dibuat di Supabase.</small>', 0);
@@ -14750,49 +14740,53 @@ async function loadAbsenMapelData() {
 }
 
 function renderAbsenMapelTables(res) {
-  const hadir = res?.data?.hadir || [];
+  const rekap = res?.data?.rekap || [];
   const belum = res?.data?.belum || [];
   const meta = res?.meta || {};
   const metaEl = document.getElementById('amMeta');
   if (metaEl) {
-    metaEl.textContent = (meta.kelas_nama || '') + ' · ' + (meta.tanggal || '')
-      + ' · Hadir ' + (meta.total_hadir || 0) + '/' + (meta.total_siswa || 0);
+    let t = (meta.kelas_nama || '') + ' · ' + (meta.tanggal || '')
+      + ' · Hari ini: ' + (meta.total_hadir || 0) + '/' + (meta.total_siswa || 0);
+    if (meta.sesi_tutup_semua) t += ' · Sesi tutup (auto-Alpa aktif)';
+    metaEl.textContent = t;
+  }
+  const rangeEl = document.getElementById('amRekapRange');
+  if (rangeEl) {
+    rangeEl.textContent = (meta.rekap_dari && meta.rekap_sampai)
+      ? (meta.rekap_dari + ' s/d ' + meta.rekap_sampai)
+      : '';
   }
   const hc = document.getElementById('amHadirCount');
   const bc = document.getElementById('amBelumCount');
-  if (hc) hc.textContent = hadir.length + ' siswa';
+  if (hc) hc.textContent = rekap.length + ' siswa';
   if (bc) bc.textContent = belum.length + ' siswa';
+
+  // Tabel kiri = REKAP PERIODE
   const tbH = document.getElementById('tbodyAmHadir');
-  const tbB = document.getElementById('tbodyAmBelum');
   if (tbH) {
-    if (!hadir.length) {
-      tbH.innerHTML = '<tr class="empty-row"><td colspan="6">Belum ada yang absen mapel</td></tr>';
+    if (!rekap.length) {
+      tbH.innerHTML = '<tr class="empty-row"><td colspan="9">Belum ada data rekap periode</td></tr>';
     } else {
-      tbH.innerHTML = hadir.map((r, i) => {
-        const jam = r.jam ? String(r.jam).slice(11, 19) : '—';
-        return '<tr data-id="' + escapeHtml(String(r.id || '')) + '">'
+      tbH.innerHTML = rekap.map((r, i) => {
+        const pct = r.persen != null ? r.persen : 0;
+        const pctCls = pct < 80 ? 'color:#c62828' : (pct < 91 ? 'color:#2e7d32' : 'color:#1565c0');
+        return '<tr>'
           + '<td>' + (i + 1) + '</td>'
-          + '<td style="font-family:monospace;font-size:11px">' + escapeHtml(maskNisn(String(r.kode || r.nisn || ''))) + '</td>'
+          + '<td style="font-family:monospace;font-size:11px">' + escapeHtml(maskNisn(String(r.nisn || ''))) + '</td>'
           + '<td>' + escapeHtml(r.nama || '') + '</td>'
-          + '<td style="font-size:11px">' + escapeHtml(jam) + '</td>'
-          + '<td><b>' + escapeHtml(r.status || '') + '</b></td>'
-          + '<td><button type="button" class="btn btn-outline btn-sm am-del" data-id="' + escapeHtml(String(r.id || '')) + '" style="padding:2px 6px;font-size:10px">🗑</button></td>'
+          + '<td style="text-align:center;font-weight:700;color:#1565c0">' + (r.hadir || 0) + '</td>'
+          + '<td style="text-align:center;color:#f9a825">' + (r.izin || 0) + '</td>'
+          + '<td style="text-align:center;color:#ef6c00">' + (r.sakit || 0) + '</td>'
+          + '<td style="text-align:center;color:#c62828">' + (r.alpa || 0) + '</td>'
+          + '<td style="text-align:center">' + (r.total || 0) + '</td>'
+          + '<td style="text-align:center;font-weight:800;' + pctCls + '">' + pct + '</td>'
           + '</tr>';
       }).join('');
-      tbH.querySelectorAll('.am-del').forEach(btn => {
-        btn.addEventListener('click', async () => {
-          const id = btn.getAttribute('data-id');
-          if (!id || !await sisConfirm('Hapus absen mapel ini?')) return;
-          try {
-            const am = amSelectedAmpu();
-            await apiCall('delete_absen_mapel', { ids: [id], mapel_id: am.mapel_id, kelas_id: am.kelas_id });
-            toast('Dihapus', 'ok');
-            loadAbsenMapelData();
-          } catch (e) { toast(errToText(e), 'err'); }
-        });
-      });
     }
   }
+
+  // Tabel kanan = BELUM ABSEN HARI INI
+  const tbB = document.getElementById('tbodyAmBelum');
   if (tbB) {
     if (!belum.length) {
       tbB.innerHTML = '<tr class="empty-row"><td colspan="4" style="color:#2e7d32">Semua siswa sudah absen mapel ✓</td></tr>';
@@ -14826,7 +14820,7 @@ async function absenMapelNisn(nisn, statusOverride) {
     toast('NISN tidak valid', 'err');
     return;
   }
-  const status = statusOverride || document.getElementById('amStatus')?.value || 'Hadir';
+  const status = statusOverride || 'Hadir';
   const tanggal = document.getElementById('amTanggal')?.value || amToday();
   const box = document.getElementById('amResult');
   try {
@@ -14923,6 +14917,99 @@ document.getElementById('btnAmCamStop')?.addEventListener('click', () => amStopC
 document.getElementById('amFilterAmpu')?.addEventListener('change', () => {
   if (document.getElementById('amFilterAmpu')?.value) loadAbsenMapelData();
 });
+
+/* ----- Input Izin/Sakit Absen Mapel ----- */
+let _amIzinTimer = null;
+document.getElementById('amIzinKode')?.addEventListener('input', () => {
+  clearTimeout(_amIzinTimer);
+  _amIzinTimer = setTimeout(() => amIzinSuggest(), 220);
+});
+document.getElementById('btnAmIzinSimpan')?.addEventListener('click', () => amSimpanIzinSakit());
+
+async function amIzinSuggest() {
+  const box = document.getElementById('amIzinSuggest');
+  const inp = document.getElementById('amIzinKode');
+  const hid = document.getElementById('amIzinKodeResolved');
+  if (!box || !inp) return;
+  const q = String(inp.value || '').trim().toLowerCase();
+  if (hid) hid.value = '';
+  if (q.length < 2) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  const am = amSelectedAmpu();
+  // Ambil siswa dari store, filter kelas ampu jika ada
+  let list = (store.siswa || []).filter(s => {
+    const st = String(s.status || 'Aktif').toLowerCase();
+    if (st === 'lulus' || st === 'nonaktif') return false;
+    return true;
+  });
+  if (am && am.kelas_id) {
+    const k = (store.kelas || []).find(x => String(x.id) === String(am.kelas_id));
+    if (k && k.nama) list = list.filter(s => String(s.kelas || '').trim() === String(k.nama).trim());
+  }
+  const dig = q.replace(/\D/g, '');
+  const hits = list.filter(s => {
+    const nama = String(s.nama || '').toLowerCase();
+    const nisn = String(s.nisn || '');
+    if (nama.includes(q)) return true;
+    if (dig && nisn.includes(dig)) return true;
+    return false;
+  }).slice(0, 12);
+  if (!hits.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  box.innerHTML = hits.map(s =>
+    '<div class="izin-suggest-item" data-nisn="' + escapeHtml(String(s.nisn || '')) + '" data-nama="' + escapeHtml(String(s.nama || '')) + '" style="padding:8px 10px;cursor:pointer;border-bottom:1px solid #eee">'
+    + '<strong>' + escapeHtml(s.nama || '') + '</strong>'
+    + ' <small style="color:#888">' + escapeHtml(maskNisn(String(s.nisn || ''))) + ' · ' + escapeHtml(s.kelas || '') + '</small>'
+    + '</div>'
+  ).join('');
+  box.style.display = 'block';
+  box.querySelectorAll('.izin-suggest-item').forEach(el => {
+    el.addEventListener('click', () => {
+      const nisn = el.getAttribute('data-nisn') || '';
+      const nama = el.getAttribute('data-nama') || '';
+      if (inp) inp.value = nama + ' (' + nisn + ')';
+      if (hid) hid.value = nisn;
+      box.style.display = 'none';
+    });
+  });
+}
+
+async function amSimpanIzinSakit() {
+  const am = amSelectedAmpu();
+  if (!am || !am.mapel_id || !am.kelas_id) { toast('Pilih mapel & kelas dulu', 'err'); return; }
+  const status = document.getElementById('amIzinStatus')?.value || 'Izin';
+  let kode = document.getElementById('amIzinKodeResolved')?.value || '';
+  if (!kode) {
+    kode = String(document.getElementById('amIzinKode')?.value || '').replace(/\D/g, '');
+  }
+  if (!kode || kode.length < 8) { toast('Pilih siswa dari saran atau ketik NISN', 'err'); return; }
+  const tanggal = document.getElementById('amTanggal')?.value || amToday();
+  const out = document.getElementById('amIzinResult');
+  try {
+    const res = await apiCall('input_izin_sakit_mapel', {
+      mapel_id: am.mapel_id,
+      kelas_id: am.kelas_id,
+      kode,
+      status,
+      tanggal,
+      periode_id: getSelectedPeriodeId() || periodeAktifId() || null,
+    });
+    if (res.status === 'reject') {
+      if (out) out.innerHTML = '<span style="color:#c62828">' + escapeHtml(res.message || 'Ditolak') + '</span>';
+      toast(res.message || 'Ditolak', 'err');
+      return;
+    }
+    if (out) out.innerHTML = '<span style="color:#2e7d32;font-weight:700">' + escapeHtml(res.message || 'OK') + '</span>';
+    toast(res.message || 'Tersimpan', 'ok');
+    const inp = document.getElementById('amIzinKode');
+    const hid = document.getElementById('amIzinKodeResolved');
+    if (inp) inp.value = '';
+    if (hid) hid.value = '';
+    await loadAbsenMapelData();
+  } catch (e) {
+    if (out) out.innerHTML = '<span style="color:#c62828">' + escapeHtml(errToText(e)) + '</span>';
+    toast(errToText(e), 'err');
+  }
+}
+
 
 
 async function initAbsenKegiatanPage() {
@@ -15680,7 +15767,7 @@ async function printSyaratOne() {
   }
   // pastikan data segar
   try {
-    const res = await apiCall('cek_syarat_kehadiran', { nisn: String(payload.siswa.nisn).replace(/\D/g, ''), periode_id: (document.getElementById('syaratFilterPeriode')?.value || getSelectedPeriodeId() || periodeAktifId() || null) });
+    const res = await apiCall('cek_syarat_kehadiran', { nisn: String(payload.siswa.nisn).replace(/\D/g, '') });
     payload = res.data || res;
     _lastSyaratPayload = payload;
   } catch (_) {}
@@ -15697,7 +15784,7 @@ async function printSyaratKelas() {
   const parts = [];
   for (const s of list) {
     try {
-      const res = await apiCall('cek_syarat_kehadiran', { nisn: String(s.nisn || '').replace(/\D/g, ''), periode_id: (document.getElementById('syaratFilterPeriode')?.value || getSelectedPeriodeId() || periodeAktifId() || null) });
+      const res = await apiCall('cek_syarat_kehadiran', { nisn: String(s.nisn || '').replace(/\D/g, '') });
       parts.push(buildSyaratPrintHtml(res.data || res));
     } catch (e) {
       parts.push(`<div class="sheet"><h2>${escapeHtml(s.nama || '')}</h2><p style="color:#c62828">${escapeHtml(errToText(e))}</p></div>`);
@@ -15712,7 +15799,7 @@ async function printNilaiOne() {
     toast('Muat data siswa dulu (cari & tampilkan nilai)', 'err'); return;
   }
   try {
-    const res = await apiCall('nilai_saya', { nisn: String(payload.siswa.nisn).replace(/\D/g, ''), periode_id: (document.getElementById('nsFilterPeriode')?.value || getSelectedPeriodeId() || periodeAktifId() || null) });
+    const res = await apiCall('nilai_saya', { nisn: String(payload.siswa.nisn).replace(/\D/g, '') });
     payload = res.data || res;
     _lastNilaiPayload = payload;
   } catch (_) {}
@@ -15729,7 +15816,7 @@ async function printNilaiKelas() {
   const parts = [];
   for (const s of list) {
     try {
-      const res = await apiCall('nilai_saya', { nisn: String(s.nisn || '').replace(/\D/g, ''), periode_id: (document.getElementById('nsFilterPeriode')?.value || getSelectedPeriodeId() || periodeAktifId() || null) });
+      const res = await apiCall('nilai_saya', { nisn: String(s.nisn || '').replace(/\D/g, '') });
       parts.push(buildNilaiPrintHtml(res.data || res));
     } catch (e) {
       parts.push(`<div class="sheet"><h2>${escapeHtml(s.nama || '')}</h2><p style="color:#c62828">${escapeHtml(errToText(e))}</p></div>`);
@@ -15745,7 +15832,7 @@ async function loadSyaratFor(nisn) {
     banner.innerHTML = '<span>⏳ Memuat data kehadiran…</span>';
   }
   try {
-    const res = await apiCall('cek_syarat_kehadiran', { nisn: nisn || '', periode_id: (document.getElementById('syaratFilterPeriode')?.value || getSelectedPeriodeId() || periodeAktifId() || null) });
+    const res = await apiCall('cek_syarat_kehadiran', { nisn: nisn || '' });
     _lastSyaratPayload = res.data || res;
     renderSyaratResult(_lastSyaratPayload);
   } catch (e) {
@@ -15759,20 +15846,8 @@ async function loadSyaratFor(nisn) {
 
 async function initSyaratNaikPage() {
   updatePeriodeBadges();
-  try {
-    fillPeriodeFilterSelects({
-      taSelId: 'syaratFilterTA',
-      periodeSelId: 'syaratFilterPeriode',
-      onChange: () => {
-        updatePeriodeBadges();
-        const nisn = document.getElementById('syaratNisn')?.textContent?.replace(/\D/g, '') ||
-          (getSession()?.user?.nisn || '');
-        if (nisn && nisn.length >= 5) loadSyaratFor(nisn);
-      },
-    });
-  } catch (_) {}
   const badge = document.getElementById('badgePeriodeSyarat');
-  const aktif = getSelectedPeriode() || getActivePeriode();
+  const aktif = getActivePeriode();
   if (badge) badge.textContent = aktif ? `${aktif.tahun_ajaran || ''} · ${aktif.semester || ''}` : '—';
 
   const sess = getSession();
