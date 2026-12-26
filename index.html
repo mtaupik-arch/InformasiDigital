@@ -3399,12 +3399,6 @@
       <button type="button" class="btn" id="btnBatalLulusanMassal" style="background:#ef6c00;color:#fff">↩ Batalkan Terpilih</button>
       <button type="button" class="btn btn-danger" data-crud="lulusan" data-act="hapus-massal">🗑️ Hapus Massal</button>
       <div class="spacer"></div>
-      <select id="lulusanFilterTA" class="search-box" style="min-width:100px;max-width:130px" title="Tahun Ajaran">
-        <option value="">Semua TA</option>
-      </select>
-      <select id="lulusanFilterPeriode" class="search-box" style="min-width:130px;max-width:180px" title="Periode">
-        <option value="">Semua Periode</option>
-      </select>
       <input type="search" class="search-box" id="searchLulusan" placeholder="Cari nama / NISN…" />
     </div>
     <div class="data-card">
@@ -3701,12 +3695,6 @@
         <button type="button" class="btn btn-primary btn-sm" id="btnLiburTambah">+ Tambah / Rentang</button>
         <button type="button" class="btn btn-outline btn-sm" id="btnLiburHapus" style="color:#c62828;border-color:#ef9a9a">🗑</button>
         <span class="spacer"></span>
-        <select id="liburFilterTA" class="search-box" style="min-width:100px;max-width:120px;padding:4px 6px;font-size:12px" title="Tahun Ajaran">
-          <option value="">Semua TA</option>
-        </select>
-        <select id="liburFilterPeriode" class="search-box" style="min-width:120px;max-width:160px;padding:4px 6px;font-size:12px" title="Periode">
-          <option value="">Semua Periode</option>
-        </select>
         <span style="font-size:11px;color:#888" id="liburCountLabel">0 data</span>
       </div>
       <p style="font-size:11.5px;color:#666;margin:0 0 10px;line-height:1.4">
@@ -4060,14 +4048,6 @@
     <div class="card" style="padding:12px;margin-bottom:10px">
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end">
         <div>
-          <label style="font-size:11px;font-weight:600;color:#555;display:block;margin-bottom:3px">Tahun Ajaran</label>
-          <select id="nilaiFilterTA" class="search-box" style="min-width:110px;max-width:140px"></select>
-        </div>
-        <div>
-          <label style="font-size:11px;font-weight:600;color:#555;display:block;margin-bottom:3px">Periode</label>
-          <select id="nilaiFilterPeriode" class="search-box" style="min-width:130px;max-width:180px"></select>
-        </div>
-        <div>
           <label style="font-size:11px;font-weight:600;color:#555;display:block;margin-bottom:3px">Mapel</label>
           <select id="nilaiFilterMapel" class="search-box" style="min-width:140px;max-width:200px"></select>
         </div>
@@ -4085,7 +4065,7 @@
         </div>
         <button type="button" class="btn btn-primary btn-sm" id="btnNilaiMuat">Muat Data</button>
       </div>
-      <p style="font-size:11px;color:#666;margin-top:8px;margin-bottom:0">Nilai terikat periode yang dipilih (default: periode aktif). Ganti filter Periode/TA untuk melihat data semester lain.</p>
+      <p style="font-size:11px;color:#666;margin-top:8px;margin-bottom:0">Nilai terikat periode aktif, mapel, kelas, dan guru pengampu.</p>
     </div>
     <div class="data-card nilai-panel" id="nilaiPanelInput" style="padding:12px">
       <div class="crud-toolbar" style="margin-bottom:10px">
@@ -4168,14 +4148,6 @@
     </div>
 
     <div class="rekap-filter-card">
-      <div class="rekap-field">
-        <label>Tahun Ajaran</label>
-        <select id="rekapFilterTA"><option value="">Semua TA</option></select>
-      </div>
-      <div class="rekap-field">
-        <label>Periode</label>
-        <select id="rekapFilterPeriode"><option value="">Semua Periode</option></select>
-      </div>
       <div class="rekap-field">
         <label>Dari Tanggal</label>
         <input type="date" id="rekapDari" />
@@ -4583,6 +4555,17 @@
     <div class="page-title">📋 Cek Syarat Naik Kelas / Lulus
       <span class="periode-badge" id="badgePeriodeSyarat">—</span>
     </div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-bottom:10px;padding:10px 12px;background:#fff;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.06)">
+      <div>
+        <label style="font-size:11px;font-weight:600;color:#555;display:block;margin-bottom:3px">Tahun Ajaran</label>
+        <select id="syaratFilterTA" class="search-box" style="min-width:110px"></select>
+      </div>
+      <div>
+        <label style="font-size:11px;font-weight:600;color:#555;display:block;margin-bottom:3px">Periode</label>
+        <select id="syaratFilterPeriode" class="search-box" style="min-width:150px"></select>
+      </div>
+      <span style="font-size:11px;color:#666;padding-bottom:6px">Data absensi dihitung hanya untuk periode ini</span>
+    </div>
     <div id="syaratPrintBar" class="syarat-print-bar" style="display:none;margin-bottom:10px;gap:8px;flex-wrap:wrap;align-items:center">
       <button type="button" class="btn btn-outline btn-sm" id="btnSyaratPrintOne">🖨 Cetak Siswa Ini</button>
       <button type="button" class="btn btn-primary btn-sm" id="btnSyaratPrintKelas">🖨 Cetak Semua Kelas Wali</button>
@@ -4657,6 +4640,17 @@
   <div class="page" id="page-nilai-saya">
     <div class="page-title">📈 Lihat Nilai Saya
       <span class="periode-badge" id="badgePeriodeNilaiSaya">—</span>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-bottom:10px;padding:10px 12px;background:#fff;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.06)">
+      <div>
+        <label style="font-size:11px;font-weight:600;color:#555;display:block;margin-bottom:3px">Tahun Ajaran</label>
+        <select id="nsFilterTA" class="search-box" style="min-width:110px"></select>
+      </div>
+      <div>
+        <label style="font-size:11px;font-weight:600;color:#555;display:block;margin-bottom:3px">Periode</label>
+        <select id="nsFilterPeriode" class="search-box" style="min-width:150px"></select>
+      </div>
+      <span style="font-size:11px;color:#666;padding-bottom:6px">Nilai &amp; kehadiran hanya periode ini</span>
     </div>
     <div id="nsPrintBar" class="syarat-print-bar" style="display:none;margin-bottom:10px;gap:8px;flex-wrap:wrap;align-items:center">
       <button type="button" class="btn btn-outline btn-sm" id="btnNsPrintOne">🖨 Cetak Siswa Ini</button>
@@ -6631,137 +6625,17 @@ function uid() {
 }
 
 function getActivePeriode() {
-  return (store.periode || []).find(p => String(p.status || '') === 'Aktif') || (store.periode || [])[0] || null;
+  return store.periode.find(p => p.status === 'Aktif') || store.periode[0] || null;
 }
 
-/** Periode yang sedang dilihat di filter UI (default = aktif). Disimpan di sessionStorage. */
-function getSelectedPeriodeId() {
-  try {
-    const s = sessionStorage.getItem('sis_selected_periode_id');
-    if (s) {
-      const exists = (store.periode || []).some(p => String(p.id) === String(s));
-      if (exists) return s;
-    }
-  } catch (_) {}
-  const a = getActivePeriode();
-  return a?.id != null ? String(a.id) : null;
-}
-
-function setSelectedPeriodeId(id) {
-  try {
-    if (id) sessionStorage.setItem('sis_selected_periode_id', String(id));
-    else sessionStorage.removeItem('sis_selected_periode_id');
-  } catch (_) {}
-}
-
-function getSelectedPeriode() {
-  const id = getSelectedPeriodeId();
-  if (!id) return getActivePeriode();
-  return (store.periode || []).find(p => String(p.id) === String(id)) || getActivePeriode();
-}
-
-function periodeLabel(p) {
-  const x = p || getSelectedPeriode() || getActivePeriode();
-  return x ? (String(x.tahun_ajaran || '') + ' ' + String(x.semester || '')).trim() : '-';
-}
-
-/** Daftar periode unik, diurutkan TA desc lalu semester */
-function listPeriodeOptions() {
-  return (store.periode || []).slice().sort((a, b) => {
-    const ta = String(b.tahun_ajaran || '').localeCompare(String(a.tahun_ajaran || ''));
-    if (ta) return ta;
-    return String(a.semester || '').localeCompare(String(b.semester || ''));
-  });
-}
-
-/** Tahun ajaran unik dari store.periode */
-function listTahunAjaranOptions() {
-  const set = new Set();
-  (store.periode || []).forEach(p => {
-    const ta = String(p.tahun_ajaran || '').trim();
-    if (ta) set.add(ta);
-  });
-  return [...set].sort((a, b) => b.localeCompare(a));
-}
-
-/**
- * Isi select filter TA + Periode.
- * opts: { taSelId, periodeSelId, onChange, defaultToActive }
- * Saat TA berubah, opsi semester/periode difilter.
- */
-function fillPeriodeFilterSelects(opts) {
-  const taSel = document.getElementById(opts.taSelId);
-  const pSel = document.getElementById(opts.periodeSelId);
-  if (!pSel) return;
-  const selected = getSelectedPeriode();
-  const selectedId = selected?.id != null ? String(selected.id) : '';
-  const selectedTa = selected ? String(selected.tahun_ajaran || '') : '';
-
-  if (taSel) {
-    const tas = listTahunAjaranOptions();
-    const curTa = taSel.value || selectedTa;
-    taSel.innerHTML = '<option value="">Semua TA</option>' +
-      tas.map(t => '<option value="' + escapeHtml(t) + '">' + escapeHtml(t) + '</option>').join('');
-    if (curTa && [...taSel.options].some(o => o.value === curTa)) taSel.value = curTa;
-    else if (selectedTa) taSel.value = selectedTa;
-  }
-
-  const taFilter = taSel ? String(taSel.value || '') : '';
-  let list = listPeriodeOptions();
-  if (taFilter) list = list.filter(p => String(p.tahun_ajaran || '') === taFilter);
-
-  const curP = pSel.value || selectedId;
-  pSel.innerHTML = '<option value="">Semua Periode</option>' +
-    list.map(p => {
-      const lab = (p.tahun_ajaran || '') + ' — ' + (p.semester || '') +
-        (String(p.status || '').toLowerCase() === 'aktif' ? ' (Aktif)' : '');
-      return '<option value="' + escapeHtml(String(p.id)) + '">' + escapeHtml(lab) + '</option>';
-    }).join('');
-  if (curP && [...pSel.options].some(o => o.value === curP)) pSel.value = curP;
-  else if (selectedId && [...pSel.options].some(o => o.value === selectedId)) pSel.value = selectedId;
-
-  // bind once
-  const bindKey = '_periodeFilterBound';
-  if (taSel && !taSel[bindKey]) {
-    taSel[bindKey] = true;
-    taSel.addEventListener('change', () => {
-      // reset periode ke opsi pertama di TA, atau kosong
-      fillPeriodeFilterSelects(opts);
-      const first = pSel.options.length > 1 ? pSel.options[1].value : '';
-      if (first) { pSel.value = first; setSelectedPeriodeId(first); }
-      else setSelectedPeriodeId(null);
-      updatePeriodeBadges();
-      if (typeof opts.onChange === 'function') opts.onChange();
-    });
-  }
-  if (!pSel[bindKey]) {
-    pSel[bindKey] = true;
-    pSel.addEventListener('change', () => {
-      const v = pSel.value || null;
-      setSelectedPeriodeId(v);
-      updatePeriodeBadges();
-      if (typeof opts.onChange === 'function') opts.onChange();
-    });
-  }
-}
-
-/** Terapkan tanggal dari/sampai default sesuai periode terpilih */
-function applyPeriodeDateRange(dariId, sampaiId) {
-  const p = getSelectedPeriode();
-  if (!p) return;
-  const dariEl = document.getElementById(dariId);
-  const sampaiEl = document.getElementById(sampaiId);
-  if (dariEl && p.tgl_mulai && !dariEl.value) dariEl.value = String(p.tgl_mulai).slice(0, 10);
-  if (sampaiEl && p.tgl_akhir && !sampaiEl.value) sampaiEl.value = String(p.tgl_akhir).slice(0, 10);
+function periodeLabel() {
+  const p = getActivePeriode();
+  return p ? `${p.tahun_ajaran} ${p.semester}` : '-';
 }
 
 function updatePeriodeBadges() {
   const label = 'Periode: ' + periodeLabel();
-  [
-    'badgePeriodeSiswa','badgePeriodeGuru','badgePeriodeLulusan','badgePeriodeFp',
-    'badgePeriodeScan','badgePeriodeAbsenMapel','badgePeriodeMapel','badgePeriodeNilai',
-    'badgePeriodeNaik','badgePeriodeUjian','badgePeriodeNilaiSaya','badgePeriodeSyarat'
-  ].forEach(id => {
+  ['badgePeriodeSiswa','badgePeriodeGuru','badgePeriodeLulusan'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.textContent = label;
   });
@@ -8184,22 +8058,9 @@ function hitungLamaBelajarClient(statusAwal, mulaiSekolah, periodeId) {
 
 function renderLulusan(filter) {
   updatePeriodeBadges();
-  try {
-    fillPeriodeFilterSelects({
-      taSelId: 'lulusanFilterTA',
-      periodeSelId: 'lulusanFilterPeriode',
-      onChange: () => renderLulusan(document.getElementById('searchLulusan')?.value || ''),
-    });
-  } catch (_) {}
   const q = (filter || document.getElementById('searchLulusan')?.value || '').toLowerCase();
-  const selId = getSelectedPeriodeId();
-  const pSel = document.getElementById('lulusanFilterPeriode');
-  const pid = (pSel && pSel.value) ? pSel.value : selId;
-  let rows = (store.lulusan || []).filter(l => {
-    if (!pid) return true; // Semua Periode
-    if (!l.periode_id) return true; // legacy
-    return String(l.periode_id) === String(pid);
-  });
+  const aktif = getActivePeriode();
+  let rows = store.lulusan.filter(l => !aktif || l.periode_id === aktif.id || !l.periode_id);
   if (q) {
     rows = rows.filter(l =>
       (l.nama||'').toLowerCase().includes(q) ||
@@ -10410,27 +10271,13 @@ function renderSesiTable() {
 }
 
 function renderLiburTable() {
-  try {
-    fillPeriodeFilterSelects({
-      taSelId: 'liburFilterTA',
-      periodeSelId: 'liburFilterPeriode',
-      onChange: () => renderLiburTable(),
-    });
-  } catch (_) {}
-  const pSel = document.getElementById('liburFilterPeriode');
-  const pid = pSel && pSel.value ? pSel.value : getSelectedPeriodeId();
-  let rows = (store.hari_libur || []).filter(r => {
-    if (!pid) return true;
-    if (r.periode_id == null || r.periode_id === '') return true;
-    return String(r.periode_id) === String(pid);
-  });
-  rows = rows.slice().sort((a,b) => String(a.tanggal).localeCompare(String(b.tanggal)));
+  const rows = (store.hari_libur || []).slice().sort((a,b) => String(a.tanggal).localeCompare(String(b.tanggal)));
   const tb = document.getElementById('tbodyLibur');
   const lab = document.getElementById('liburCountLabel');
   if (lab) lab.textContent = rows.length + ' data';
   if (!tb) return;
   if (!rows.length) {
-    tb.innerHTML = '<tr class="empty-row"><td colspan="4">Belum ada hari libur (periode ini)</td></tr>';
+    tb.innerHTML = '<tr class="empty-row"><td colspan="4">Belum ada hari libur</td></tr>';
     return;
   }
   tb.innerHTML = rows.map((r, i) => `
@@ -10629,7 +10476,6 @@ async function saveFormSesiLiburHook() {
           tanggal_dari: dari,
           tanggal_sampai: sampai,
           keterangan: data.keterangan || null,
-          periode_id: getSelectedPeriodeId() || periodeAktifId() || null,
         },
       });
       await refreshStoreFromDb(true);
@@ -12385,12 +12231,6 @@ function periodeAktifId() {
   const p = (store.periode || []).find(x => String(x.status || '').toLowerCase() === 'aktif');
   return p?.id || null;
 }
-/** Periode untuk baca/tulis nilai: filter UI jika ada, else aktif */
-function getNilaiPeriodeId() {
-  const sel = document.getElementById('nilaiFilterPeriode');
-  if (sel && sel.value) return sel.value;
-  return getSelectedPeriodeId() || periodeAktifId();
-}
 function switchNilaiTab(tab) {
   nilaiActiveTab = tab || 'input';
   document.querySelectorAll('#nilaiSwitch .mk-tab').forEach(b => {
@@ -12448,13 +12288,6 @@ function fillNilaiKelasOptions() {
   if (curK && [...kelasSel.options].some(o => o.value === curK)) kelasSel.value = curK;
 }
 function fillNilaiFilters() {
-  try {
-    fillPeriodeFilterSelects({
-      taSelId: 'nilaiFilterTA',
-      periodeSelId: 'nilaiFilterPeriode',
-      onChange: () => { /* user clicks Muat Data */ updatePeriodeBadges(); },
-    });
-  } catch (_) {}
   const mapelSel = document.getElementById('nilaiFilterMapel');
   const jenisSel = document.getElementById('nilaiFilterJenis');
   if (!mapelSel) return;
@@ -12532,7 +12365,7 @@ async function refreshNilaiTerisiKe() {
   if (!mapelId || !jenis) { nilaiTerisiKe = []; nilaiTerisiKeDetail = {}; fillNilaiKeOptions(); return; }
   try {
     const res = await apiCall('list_penilaian_ke_terisi', {
-      periode_id: getNilaiPeriodeId(), mapel_id: mapelId, kelas_id: kelasId || null, jenis,
+      periode_id: periodeAktifId(), mapel_id: mapelId, kelas_id: kelasId || null, jenis,
     });
     nilaiTerisiKe = res.data || [];
     nilaiTerisiKeDetail = res.detail || {};
@@ -12609,7 +12442,7 @@ async function loadNilaiInput() {
     await refreshNilaiTerisiKe();
     const ke = Number(document.getElementById('nilaiFilterKe')?.value) || 1;
     const res = await apiCall('list_nilai_input', {
-      periode_id: getNilaiPeriodeId(), mapel_id: mapelId, kelas_id: kelasId, jenis, penilaian_ke: ke,
+      periode_id: periodeAktifId(), mapel_id: mapelId, kelas_id: kelasId, jenis, penilaian_ke: ke,
     });
     renderNilaiInputTable(res.data || []);
   } catch (e) { toast(errToText(e), 'err'); showBigPopup('err', 'Gagal Muat', errToText(e), 0); }
@@ -12628,7 +12461,7 @@ async function saveNilaiInput() {
   }
   try {
     const res = await apiCall('save_nilai_batch', {
-      periode_id: getNilaiPeriodeId(), mapel_id: mapelId, kelas_id: kelasId, jenis, penilaian_ke: ke, rows,
+      periode_id: periodeAktifId(), mapel_id: mapelId, kelas_id: kelasId, jenis, penilaian_ke: ke, rows,
     });
     toast(res.message || 'Tersimpan', 'ok');
     showBigPopup('ok', 'Nilai Tersimpan', res.message || 'Batch nilai berhasil disimpan.', 2200);
@@ -12879,7 +12712,7 @@ async function saveNilaiDaftarBatch() {
     let total = 0;
     for (const g of groups.values()) {
       const res = await apiCall('save_nilai_batch', {
-        periode_id: getNilaiPeriodeId(),
+        periode_id: periodeAktifId(),
         mapel_id: mapelId,
         kelas_id: kelasId,
         jenis: g.jenis,
@@ -12957,7 +12790,7 @@ async function saveKatrolDaftarToDb() {
   }
   if (!rows.length) return { saved: 0 };
   const res = await apiCall('save_nilai_batch', {
-    periode_id: getNilaiPeriodeId(),
+    periode_id: periodeAktifId(),
     mapel_id: mapelId,
     kelas_id: kelasId,
     jenis: 'KATROL',
@@ -12994,7 +12827,7 @@ async function loadNilaiDaftar() {
   if (!kelasId) { toast('Pilih kelas', 'err'); return; }
   try {
     loadNilaiKatrolParamsToForm();
-    const res = await apiCall('list_nilai_daftar', { periode_id: getNilaiPeriodeId(), mapel_id: mapelId, kelas_id: kelasId });
+    const res = await apiCall('list_nilai_daftar', { periode_id: periodeAktifId(), mapel_id: mapelId, kelas_id: kelasId });
     renderNilaiDaftar(res.data || { columns: [], rows: [] });
   } catch (e) { toast(errToText(e), 'err'); showBigPopup('err', 'Gagal Muat', errToText(e), 0); }
 }
@@ -13060,7 +12893,7 @@ async function importNilaiFile(file, massal) {
         if (!g.kelasId) continue;
         const rows = g.rows.map(r => ({ siswa_id: byNisn[r.nisn]?.id || null, nisn: r.nisn, nilai: r.nilai }));
         const res = await apiCall('save_nilai_batch', {
-          periode_id: getNilaiPeriodeId(), mapel_id: mapelId, kelas_id: g.kelasId, jenis: g.jenis, penilaian_ke: g.ke, rows,
+          periode_id: periodeAktifId(), mapel_id: mapelId, kelas_id: g.kelasId, jenis: g.jenis, penilaian_ke: g.ke, rows,
         });
         total += (res.saved || 0) + (res.updated || 0);
       }
@@ -13080,7 +12913,7 @@ async function importNilaiFile(file, massal) {
       return { siswa_id: byNisn[nisn]?.id || null, nisn, nilai: nilaiRaw === '' ? null : nilaiRaw };
     }).filter(r => r.nisn);
     const res = await apiCall('save_nilai_batch', {
-      periode_id: getNilaiPeriodeId(), mapel_id: mapelId, kelas_id: kelasId, jenis, penilaian_ke: ke, rows,
+      periode_id: periodeAktifId(), mapel_id: mapelId, kelas_id: kelasId, jenis, penilaian_ke: ke, rows,
     });
     toast(res.message || 'Import selesai', 'ok');
     await refreshNilaiTerisiKe();
@@ -13475,21 +13308,6 @@ function rekapGuruAllowedKelas() {
 function defaultRekapDates() {
   const sampai = document.getElementById('rekapSampai');
   const dari = document.getElementById('rekapDari');
-  try {
-    fillPeriodeFilterSelects({
-      taSelId: 'rekapFilterTA',
-      periodeSelId: 'rekapFilterPeriode',
-      onChange: () => {
-        // Saat ganti periode, set rentang tanggal sesuai tgl_mulai/tgl_akhir
-        const p = getSelectedPeriode();
-        if (p && dari && sampai) {
-          if (p.tgl_mulai) dari.value = String(p.tgl_mulai).slice(0, 10);
-          if (p.tgl_akhir) sampai.value = String(p.tgl_akhir).slice(0, 10);
-        }
-      },
-    });
-  } catch (_) {}
-  const p = getSelectedPeriode();
   const today = new Date();
   const iso = (d) => {
     const y = d.getFullYear();
@@ -13497,30 +13315,12 @@ function defaultRekapDates() {
     const day = String(d.getDate()).padStart(2, '0');
     return `${y}-${m}-${day}`;
   };
-  // Default rentang = periode terpilih (jika ada), else 1 bulan terakhir
+  if (sampai && !sampai.value) sampai.value = iso(today);
   if (dari && !dari.value) {
-    if (p && p.tgl_mulai) dari.value = String(p.tgl_mulai).slice(0, 10);
-    else {
-      const d = new Date(today);
-      d.setMonth(d.getMonth() - 1);
-      dari.value = iso(d);
-    }
+    const d = new Date(today);
+    d.setMonth(d.getMonth() - 1);
+    dari.value = iso(d);
   }
-  if (sampai && !sampai.value) {
-    if (p && p.tgl_akhir) {
-      const end = String(p.tgl_akhir).slice(0, 10);
-      // Jika periode masih berjalan, sampai = hari ini (bukan masa depan)
-      sampai.value = end > iso(today) ? iso(today) : end;
-    } else {
-      sampai.value = iso(today);
-    }
-  }
-}
-
-function getRekapPeriodeId() {
-  const sel = document.getElementById('rekapFilterPeriode');
-  if (sel && sel.value) return sel.value;
-  return getSelectedPeriodeId() || null;
 }
 
 function rekapStatCell(val, kind) {
@@ -13756,7 +13556,7 @@ async function cariRekap() {
 
   try {
     if (rekapTab === 'edit' && rekapIsAdmin()) {
-      const res = await apiCall('list_edit_absensi', { dari, sampai, q, kelas, tipe, periode_id: getRekapPeriodeId() });
+      const res = await apiCall('list_edit_absensi', { dari, sampai, q, kelas, tipe });
       let payload = res.data || { sesi: [], rows: [] };
       // cadangan filter client
       if (q && payload.rows) {
@@ -13765,7 +13565,7 @@ async function cariRekap() {
       renderEditTable(payload);
       if (meta) meta.textContent = `${payload.rows?.length || 0} baris · ${dari} s/d ${sampai}` + (q ? ` · filter: ${q}` : '');
     } else {
-      const res = await apiCall('rekap_absensi', { dari, sampai, q, kelas, tipe, periode_id: getRekapPeriodeId() });
+      const res = await apiCall('rekap_absensi', { dari, sampai, q, kelas, tipe });
       let rows = res.data || [];
       // cadangan filter client
       if (q) rows = rows.filter(r => matchNamaNisn(r, q));
@@ -14306,7 +14106,7 @@ async function loadNilaiSaya(nisn) {
   const tb = document.getElementById('tbodyNilaiSaya');
   if (tb) tb.innerHTML = `<tr><td colspan="6" style="padding:14px;color:#888">Memuat nilai…</td></tr>`;
   try {
-    const res = await apiCall('nilai_saya', { nisn: nisn || '' });
+    const res = await apiCall('nilai_saya', { nisn: nisn || '', periode_id: (document.getElementById('nsFilterPeriode')?.value || getSelectedPeriodeId() || periodeAktifId() || null) });
     _lastNilaiPayload = res.data || res;
     renderNilaiSaya(_lastNilaiPayload);
   } catch (e) {
@@ -14650,8 +14450,19 @@ document.getElementById('btnNsemExport')?.addEventListener('click', () => {
 
 async function initNilaiSayaPage() {
   updatePeriodeBadges();
+  try {
+    fillPeriodeFilterSelects({
+      taSelId: 'nsFilterTA',
+      periodeSelId: 'nsFilterPeriode',
+      onChange: () => {
+        updatePeriodeBadges();
+        const nisn = (getSession()?.user?.nisn || document.getElementById('nsNisn')?.textContent || '').replace(/\D/g, '');
+        if (nisn && nisn.length >= 5) loadNilaiSaya(nisn);
+      },
+    });
+  } catch (_) {}
   const badge = document.getElementById('badgePeriodeNilaiSaya');
-  const aktif = getActivePeriode();
+  const aktif = getSelectedPeriode() || getActivePeriode();
   if (badge) badge.textContent = aktif ? `${aktif.tahun_ajaran || ''} · ${aktif.semester || ''}` : '—';
 
   const sess = getSession();
@@ -14887,7 +14698,7 @@ async function loadAmAmpuOptions() {
   if (!sel) return;
   const prev = sel.value;
   try {
-    const res = await apiCall('list_ampu_mapel_kelas', { periode_id: getNilaiPeriodeId() });
+    const res = await apiCall('list_ampu_mapel_kelas', { periode_id: periodeAktifId() });
     _amAmpu = res.data || [];
   } catch (e) {
     console.warn(e);
@@ -15026,7 +14837,7 @@ async function absenMapelNisn(nisn, statusOverride) {
       status,
       tanggal,
       metode: _amCamOn ? 'qr' : 'manual',
-      periode_id: getNilaiPeriodeId(),
+      periode_id: periodeAktifId(),
     });
     if (res.status === 'reject') {
       if (box) box.innerHTML = '<div style="color:#c62828;font-weight:600">' + escapeHtml(res.message || 'Ditolak') + '</div>';
@@ -15869,7 +15680,7 @@ async function printSyaratOne() {
   }
   // pastikan data segar
   try {
-    const res = await apiCall('cek_syarat_kehadiran', { nisn: String(payload.siswa.nisn).replace(/\D/g, '') });
+    const res = await apiCall('cek_syarat_kehadiran', { nisn: String(payload.siswa.nisn).replace(/\D/g, ''), periode_id: (document.getElementById('syaratFilterPeriode')?.value || getSelectedPeriodeId() || periodeAktifId() || null) });
     payload = res.data || res;
     _lastSyaratPayload = payload;
   } catch (_) {}
@@ -15886,7 +15697,7 @@ async function printSyaratKelas() {
   const parts = [];
   for (const s of list) {
     try {
-      const res = await apiCall('cek_syarat_kehadiran', { nisn: String(s.nisn || '').replace(/\D/g, '') });
+      const res = await apiCall('cek_syarat_kehadiran', { nisn: String(s.nisn || '').replace(/\D/g, ''), periode_id: (document.getElementById('syaratFilterPeriode')?.value || getSelectedPeriodeId() || periodeAktifId() || null) });
       parts.push(buildSyaratPrintHtml(res.data || res));
     } catch (e) {
       parts.push(`<div class="sheet"><h2>${escapeHtml(s.nama || '')}</h2><p style="color:#c62828">${escapeHtml(errToText(e))}</p></div>`);
@@ -15901,7 +15712,7 @@ async function printNilaiOne() {
     toast('Muat data siswa dulu (cari & tampilkan nilai)', 'err'); return;
   }
   try {
-    const res = await apiCall('nilai_saya', { nisn: String(payload.siswa.nisn).replace(/\D/g, '') });
+    const res = await apiCall('nilai_saya', { nisn: String(payload.siswa.nisn).replace(/\D/g, ''), periode_id: (document.getElementById('nsFilterPeriode')?.value || getSelectedPeriodeId() || periodeAktifId() || null) });
     payload = res.data || res;
     _lastNilaiPayload = payload;
   } catch (_) {}
@@ -15918,7 +15729,7 @@ async function printNilaiKelas() {
   const parts = [];
   for (const s of list) {
     try {
-      const res = await apiCall('nilai_saya', { nisn: String(s.nisn || '').replace(/\D/g, '') });
+      const res = await apiCall('nilai_saya', { nisn: String(s.nisn || '').replace(/\D/g, ''), periode_id: (document.getElementById('nsFilterPeriode')?.value || getSelectedPeriodeId() || periodeAktifId() || null) });
       parts.push(buildNilaiPrintHtml(res.data || res));
     } catch (e) {
       parts.push(`<div class="sheet"><h2>${escapeHtml(s.nama || '')}</h2><p style="color:#c62828">${escapeHtml(errToText(e))}</p></div>`);
@@ -15934,7 +15745,7 @@ async function loadSyaratFor(nisn) {
     banner.innerHTML = '<span>⏳ Memuat data kehadiran…</span>';
   }
   try {
-    const res = await apiCall('cek_syarat_kehadiran', { nisn: nisn || '' });
+    const res = await apiCall('cek_syarat_kehadiran', { nisn: nisn || '', periode_id: (document.getElementById('syaratFilterPeriode')?.value || getSelectedPeriodeId() || periodeAktifId() || null) });
     _lastSyaratPayload = res.data || res;
     renderSyaratResult(_lastSyaratPayload);
   } catch (e) {
@@ -15948,8 +15759,20 @@ async function loadSyaratFor(nisn) {
 
 async function initSyaratNaikPage() {
   updatePeriodeBadges();
+  try {
+    fillPeriodeFilterSelects({
+      taSelId: 'syaratFilterTA',
+      periodeSelId: 'syaratFilterPeriode',
+      onChange: () => {
+        updatePeriodeBadges();
+        const nisn = document.getElementById('syaratNisn')?.textContent?.replace(/\D/g, '') ||
+          (getSession()?.user?.nisn || '');
+        if (nisn && nisn.length >= 5) loadSyaratFor(nisn);
+      },
+    });
+  } catch (_) {}
   const badge = document.getElementById('badgePeriodeSyarat');
-  const aktif = getActivePeriode();
+  const aktif = getSelectedPeriode() || getActivePeriode();
   if (badge) badge.textContent = aktif ? `${aktif.tahun_ajaran || ''} · ${aktif.semester || ''}` : '—';
 
   const sess = getSession();
