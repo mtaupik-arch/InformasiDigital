@@ -3643,15 +3643,24 @@
         </div>
       </div>
       <div class="data-card" style="padding:0">
-        <div style="padding:10px 12px;border-bottom:1px solid #e8edf3;display:flex;align-items:center;gap:8px">
-          <b style="font-size:13px;color:#c62828">⚠ Belum absen mapel (hari ini)</b>
+        <div style="padding:10px 12px;border-bottom:1px solid #e8edf3;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <b style="font-size:13px;color:#1565c0">📋 Riwayat Scan Hari Ini</b>
           <span class="spacer"></span>
-          <span id="amBelumCount" style="font-size:11px;color:#888">0</span>
+          <span id="amBelumCount" style="font-size:11px;color:#888">0 siswa</span>
+        </div>
+        <div style="padding:6px 12px;font-size:11px;color:#666;border-bottom:1px solid #f0f0f0">
+          Default: <b>Belum Scan</b> · Setelah discan: <b style="color:#2e7d32">Hadir</b> ·
+          Izin/Sakit lewat form · Belum scan sampai akhir sesi: <b style="color:#c62828">Alpa</b> otomatis ·
+          Langsung masuk rekap kiri.
         </div>
         <div class="data-table-wrap">
           <table class="data-table">
-            <thead><tr><th>No</th><th>NISN</th><th>Nama</th><th>Aksi</th></tr></thead>
-            <tbody id="tbodyAmBelum"><tr class="empty-row"><td colspan="4">—</td></tr></tbody>
+            <thead>
+              <tr>
+                <th>No</th><th>NISN</th><th>Nama</th><th>Jam</th><th>Status Scan</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyAmBelum"><tr class="empty-row"><td colspan="5">—</td></tr></tbody>
           </table>
         </div>
       </div>
@@ -14967,12 +14976,56 @@ function renderAbsenMapelTables(res) {
       ? (meta.rekap_dari + ' s/d ' + meta.rekap_sampai)
       : '';
   }
+  const hadirList = res?.data?.hadir || [];
+  const belumList = res?.data?.belum || [];
+
+  // Gabungkan semua siswa hari ini → Riwayat Scan (default Belum Scan)
+  const riwayatMap = new Map();
+  belumList.forEach(r => {
+    const nisn = String(r.nisn || '').replace(/\D/g, '');
+    if (!nisn) return;
+    riwayatMap.set(nisn, {
+      nisn: r.nisn,
+      nama: r.nama,
+      status: 'Belum Scan',
+      jam: null,
+    });
+  });
+  hadirList.forEach(r => {
+    const nisn = String(r.kode || r.nisn || '').replace(/\D/g, '');
+    if (!nisn) return;
+    let st = String(r.status || 'Hadir').trim();
+    if (st === 'TW' || st === 'TL') st = 'Hadir';
+    if (st === 'Tidak Hadir') st = 'Alpa';
+    riwayatMap.set(nisn, {
+      nisn: r.kode || r.nisn,
+      nama: r.nama,
+      status: st || 'Hadir',
+      jam: r.jam || null,
+    });
+  });
+  const riwayat = [...riwayatMap.values()].sort((a, b) =>
+    String(a.nama || '').localeCompare(String(b.nama || ''), 'id')
+  );
+
+  const nBelum = riwayat.filter(r => r.status === 'Belum Scan').length;
+  const nHadir = riwayat.filter(r => r.status === 'Hadir').length;
+  const nIzin = riwayat.filter(r => r.status === 'Izin').length;
+  const nSakit = riwayat.filter(r => r.status === 'Sakit').length;
+  const nAlpa = riwayat.filter(r => r.status === 'Alpa').length;
+
   const hc = document.getElementById('amHadirCount');
   const bc = document.getElementById('amBelumCount');
   if (hc) hc.textContent = rekap.length + ' siswa';
-  if (bc) bc.textContent = belum.length + ' siswa';
+  if (bc) {
+    bc.textContent = riwayat.length + ' siswa · Hadir ' + nHadir
+      + (nIzin ? ' · Izin ' + nIzin : '')
+      + (nSakit ? ' · Sakit ' + nSakit : '')
+      + (nAlpa ? ' · Alpa ' + nAlpa : '')
+      + (nBelum ? ' · Belum ' + nBelum : '');
+  }
 
-  // Tabel kiri = REKAP PERIODE
+  // Tabel kiri = REKAP PERIODE (langsung terisi setelah scan)
   const tbH = document.getElementById('tbodyAmHadir');
   if (tbH) {
     if (!rekap.length) {
@@ -14996,26 +15049,31 @@ function renderAbsenMapelTables(res) {
     }
   }
 
-  // Tabel kanan = BELUM ABSEN HARI INI
+  // Tabel kanan = RIWAYAT SCAN HARI INI
   const tbB = document.getElementById('tbodyAmBelum');
   if (tbB) {
-    if (!belum.length) {
-      tbB.innerHTML = '<tr class="empty-row"><td colspan="4" style="color:#2e7d32">Semua siswa sudah absen mapel ✓</td></tr>';
+    if (!riwayat.length) {
+      tbB.innerHTML = '<tr class="empty-row"><td colspan="5">Pilih mapel/kelas lalu Muat Data</td></tr>';
     } else {
-      tbB.innerHTML = belum.map((r, i) => {
+      const statusStyle = (st) => {
+        const s = String(st || '');
+        if (s === 'Hadir') return 'background:#e8f5e9;color:#2e7d32;font-weight:700';
+        if (s === 'Izin') return 'background:#fff8e1;color:#f9a825;font-weight:700';
+        if (s === 'Sakit') return 'background:#fff3e0;color:#ef6c00;font-weight:700';
+        if (s === 'Alpa') return 'background:#ffebee;color:#c62828;font-weight:700';
+        return 'background:#f5f5f5;color:#757575;font-weight:600'; // Belum Scan
+      };
+      tbB.innerHTML = riwayat.map((r, i) => {
+        const jam = r.jam ? String(r.jam).slice(11, 19) : '—';
         return '<tr>'
           + '<td>' + (i + 1) + '</td>'
           + '<td style="font-family:monospace;font-size:11px">' + escapeHtml(maskNisn(String(r.nisn || ''))) + '</td>'
           + '<td>' + escapeHtml(r.nama || '') + '</td>'
-          + '<td><button type="button" class="btn btn-sm btn-success am-mark" data-nisn="' + escapeHtml(String(r.nisn || '')) + '" style="padding:2px 8px;font-size:11px">Hadir</button></td>'
+          + '<td style="font-size:11px">' + escapeHtml(jam) + '</td>'
+          + '<td><span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;'
+          + statusStyle(r.status) + '">' + escapeHtml(r.status) + '</span></td>'
           + '</tr>';
       }).join('');
-      tbB.querySelectorAll('.am-mark').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const nisn = btn.getAttribute('data-nisn');
-          if (nisn) absenMapelNisn(nisn, 'Hadir');
-        });
-      });
     }
   }
 }
