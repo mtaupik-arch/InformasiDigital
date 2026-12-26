@@ -6621,22 +6621,125 @@ function uid() {
   return 'id-' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 }
 
+
 function getActivePeriode() {
-  return store.periode.find(p => p.status === 'Aktif') || store.periode[0] || null;
+  return (store.periode || []).find(p => String(p.status || '') === 'Aktif') || (store.periode || [])[0] || null;
 }
 
-function periodeLabel() {
-  const p = getActivePeriode();
-  return p ? `${p.tahun_ajaran} ${p.semester}` : '-';
+/** Periode yang sedang dilihat (default = aktif). Disimpan di sessionStorage. */
+function getSelectedPeriodeId() {
+  try {
+    const s = sessionStorage.getItem('sis_selected_periode_id');
+    if (s) {
+      const exists = (store.periode || []).some(p => String(p.id) === String(s));
+      if (exists) return s;
+    }
+  } catch (_) {}
+  const a = getActivePeriode();
+  return a?.id != null ? String(a.id) : null;
+}
+
+function setSelectedPeriodeId(id) {
+  try {
+    if (id) sessionStorage.setItem('sis_selected_periode_id', String(id));
+    else sessionStorage.removeItem('sis_selected_periode_id');
+  } catch (_) {}
+}
+
+function getSelectedPeriode() {
+  const id = getSelectedPeriodeId();
+  if (!id) return getActivePeriode();
+  return (store.periode || []).find(p => String(p.id) === String(id)) || getActivePeriode();
+}
+
+function periodeLabel(p) {
+  const x = p || getSelectedPeriode() || getActivePeriode();
+  return x ? (String(x.tahun_ajaran || '') + ' ' + String(x.semester || '')).trim() : '-';
+}
+
+function listPeriodeOptions() {
+  return (store.periode || []).slice().sort((a, b) => {
+    const ta = String(b.tahun_ajaran || '').localeCompare(String(a.tahun_ajaran || ''));
+    if (ta) return ta;
+    return String(a.semester || '').localeCompare(String(b.semester || ''));
+  });
+}
+
+function listTahunAjaranOptions() {
+  const set = new Set();
+  (store.periode || []).forEach(p => {
+    const ta = String(p.tahun_ajaran || '').trim();
+    if (ta) set.add(ta);
+  });
+  return [...set].sort((a, b) => b.localeCompare(a));
+}
+
+function fillPeriodeFilterSelects(opts) {
+  const taSel = document.getElementById(opts.taSelId);
+  const pSel = document.getElementById(opts.periodeSelId);
+  if (!pSel) return;
+  const selected = getSelectedPeriode();
+  const selectedId = selected?.id != null ? String(selected.id) : '';
+  const selectedTa = selected ? String(selected.tahun_ajaran || '') : '';
+
+  if (taSel) {
+    const tas = listTahunAjaranOptions();
+    const curTa = taSel.value || selectedTa;
+    taSel.innerHTML = '<option value="">Semua TA</option>' +
+      tas.map(t => '<option value="' + escapeHtml(t) + '">' + escapeHtml(t) + '</option>').join('');
+    if (curTa && [...taSel.options].some(o => o.value === curTa)) taSel.value = curTa;
+    else if (selectedTa) taSel.value = selectedTa;
+  }
+
+  const taFilter = taSel ? String(taSel.value || '') : '';
+  let list = listPeriodeOptions();
+  if (taFilter) list = list.filter(p => String(p.tahun_ajaran || '') === taFilter);
+
+  const curP = pSel.value || selectedId;
+  pSel.innerHTML = '<option value="">Semua Periode</option>' +
+    list.map(p => {
+      const lab = (p.tahun_ajaran || '') + ' — ' + (p.semester || '') +
+        (String(p.status || '').toLowerCase() === 'aktif' ? ' (Aktif)' : '');
+      return '<option value="' + escapeHtml(String(p.id)) + '">' + escapeHtml(lab) + '</option>';
+    }).join('');
+  if (curP && [...pSel.options].some(o => o.value === curP)) pSel.value = curP;
+  else if (selectedId && [...pSel.options].some(o => o.value === selectedId)) pSel.value = selectedId;
+
+  const bindKey = '_periodeFilterBound';
+  if (taSel && !taSel[bindKey]) {
+    taSel[bindKey] = true;
+    taSel.addEventListener('change', () => {
+      fillPeriodeFilterSelects(opts);
+      const first = pSel.options.length > 1 ? pSel.options[1].value : '';
+      if (first) { pSel.value = first; setSelectedPeriodeId(first); }
+      else setSelectedPeriodeId(null);
+      updatePeriodeBadges();
+      if (typeof opts.onChange === 'function') opts.onChange();
+    });
+  }
+  if (!pSel[bindKey]) {
+    pSel[bindKey] = true;
+    pSel.addEventListener('change', () => {
+      const v = pSel.value || null;
+      setSelectedPeriodeId(v);
+      updatePeriodeBadges();
+      if (typeof opts.onChange === 'function') opts.onChange();
+    });
+  }
 }
 
 function updatePeriodeBadges() {
   const label = 'Periode: ' + periodeLabel();
-  ['badgePeriodeSiswa','badgePeriodeGuru','badgePeriodeLulusan'].forEach(id => {
+  [
+    'badgePeriodeSiswa','badgePeriodeGuru','badgePeriodeLulusan','badgePeriodeFp',
+    'badgePeriodeScan','badgePeriodeAbsenMapel','badgePeriodeMapel','badgePeriodeNilai',
+    'badgePeriodeNaik','badgePeriodeUjian','badgePeriodeNilaiSaya','badgePeriodeSyarat'
+  ].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.textContent = label;
   });
 }
+
 
 function fmtDate(d) {
   if (!d) return '-';
