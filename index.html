@@ -3567,7 +3567,24 @@
         <span id="amMeta" style="font-size:12px;color:#666"></span>
       </div>
     </div>
-    <div class="card" style="padding:12px;margin-bottom:10px">
+    <div class="card" style="padding:12px;margin-bottom:10px;border:1px solid #bbdefb;background:#e3f2fd">
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px">
+        <b style="font-size:13px;color:#1565c0">📅 Hari Mengajar Mapel ini</b>
+        <span style="font-size:11px;color:#666">Centang hari ada jam pelajaran (mis. Matematika Senin &amp; Kamis). Hari lain dilewati — tidak absen, tidak Alpa.</span>
+      </div>
+      <div id="amHariChecks" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:8px">
+        <label style="font-size:12px;display:flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" class="am-hari" value="Senin"> Senin</label>
+        <label style="font-size:12px;display:flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" class="am-hari" value="Selasa"> Selasa</label>
+        <label style="font-size:12px;display:flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" class="am-hari" value="Rabu"> Rabu</label>
+        <label style="font-size:12px;display:flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" class="am-hari" value="Kamis"> Kamis</label>
+        <label style="font-size:12px;display:flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" class="am-hari" value="Jumat"> Jumat</label>
+        <label style="font-size:12px;display:flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" class="am-hari" value="Sabtu"> Sabtu</label>
+        <button type="button" class="btn btn-primary btn-sm" id="btnAmSimpanHari">💾 Simpan Hari</button>
+      </div>
+      <div id="amHariInfo" style="font-size:12px;color:#555"></div>
+    </div>
+    <div id="amSkipBanner" style="display:none;padding:10px 12px;margin-bottom:10px;border-radius:8px;background:#fff3e0;border:1px solid #ffb74d;color:#e65100;font-size:13px;font-weight:600"></div>
+    <div class="card" style="padding:12px;margin-bottom:10px" id="amScanCard">
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px">
         <b style="font-size:13px;color:var(--primary)">Scan / Input NISN (Hadir)</b>
         <span style="font-size:11px;color:#888">Kamera atau ketik NISN lalu Enter · status = Hadir</span>
@@ -14776,6 +14793,9 @@ async function initAbsenMapelPage() {
   const tgl = document.getElementById('amTanggal');
   if (tgl && !tgl.value) tgl.value = amToday();
   await loadAmAmpuOptions();
+  if (document.getElementById('amFilterAmpu')?.value) {
+    await loadAmJadwalHari();
+  }
   const sess = getSession();
   if (!sess || (sess.role !== 'admin' && sess.role !== 'guru')) {
     toast('Hanya Guru / Admin', 'err');
@@ -14818,6 +14838,93 @@ function amSelectedAmpu() {
   };
 }
 
+
+let _amIsHariMengajar = true;
+let _amJadwalHari = [];
+
+async function loadAmJadwalHari() {
+  const am = amSelectedAmpu();
+  if (!am || !am.mapel_id || !am.kelas_id) return;
+  try {
+    const res = await apiCall('list_jadwal_mengajar', {
+      mapel_id: am.mapel_id,
+      kelas_id: am.kelas_id,
+      periode_id: (typeof getSelectedPeriodeId === 'function' ? getSelectedPeriodeId() : null) || periodeAktifId() || null,
+    });
+    const hari = res?.data?.hari || [];
+    _amJadwalHari = hari;
+    document.querySelectorAll('.am-hari').forEach(cb => {
+      cb.checked = hari.includes(cb.value);
+    });
+    const info = document.getElementById('amHariInfo');
+    if (info) {
+      info.textContent = hari.length
+        ? ('Jadwal: ' + hari.join(', ') + ' — hari lain dilewati (tidak absen / tidak Alpa)')
+        : 'Belum diatur — absen mapel diizinkan setiap hari. Atur hari mengajar agar sesuai jadwal.';
+    }
+  } catch (e) {
+    console.warn('jadwal_mengajar', e);
+    const info = document.getElementById('amHariInfo');
+    if (info) info.textContent = 'Tabel jadwal_mengajar belum ada atau gagal dimuat. Jalankan SQL migrasi di Supabase.';
+  }
+}
+
+async function saveAmJadwalHari() {
+  const am = amSelectedAmpu();
+  if (!am || !am.mapel_id || !am.kelas_id) {
+    toast('Pilih mapel & kelas dulu', 'err');
+    return;
+  }
+  const hari = [...document.querySelectorAll('.am-hari:checked')].map(cb => cb.value);
+  try {
+    const res = await apiCall('save_jadwal_mengajar', {
+      mapel_id: am.mapel_id,
+      kelas_id: am.kelas_id,
+      hari,
+      periode_id: (typeof getSelectedPeriodeId === 'function' ? getSelectedPeriodeId() : null) || periodeAktifId() || null,
+    });
+    toast(res.message || 'Hari mengajar disimpan', 'ok');
+    _amJadwalHari = hari;
+    await loadAbsenMapelData();
+  } catch (e) {
+    toast(errToText(e), 'err');
+  }
+}
+
+function applyAmHariMengajarUI(meta) {
+  const banner = document.getElementById('amSkipBanner');
+  const scanCard = document.getElementById('amScanCard');
+  const izinCard = document.querySelector('#page-absen-mapel .card[style*="fffde7"]');
+  _amIsHariMengajar = meta.is_hari_mengajar !== false;
+  _amJadwalHari = meta.jadwal_hari || _amJadwalHari || [];
+  // sync checkboxes if meta has jadwal
+  if (Array.isArray(meta.jadwal_hari)) {
+    document.querySelectorAll('.am-hari').forEach(cb => {
+      cb.checked = meta.jadwal_hari.includes(cb.value);
+    });
+  }
+  if (meta.jadwal_diatur && !_amIsHariMengajar) {
+    if (banner) {
+      banner.style.display = '';
+      banner.innerHTML = '⏭ Tidak ada jam mapel pada <b>' + escapeHtml(meta.hari_tanggal || '') +
+        ' (' + escapeHtml(meta.tanggal || '') + ')</b>. Jadwal: <b>' +
+        escapeHtml((_amJadwalHari || []).join(', ') || '—') +
+        '</b>. Absensi mapel <u>dilewati</u> — tidak perlu absen, tidak dihitung Alpa.';
+    }
+    if (scanCard) scanCard.style.opacity = '0.45';
+    if (izinCard) izinCard.style.opacity = '0.45';
+  } else {
+    if (banner) { banner.style.display = 'none'; banner.innerHTML = ''; }
+    if (scanCard) scanCard.style.opacity = '1';
+    if (izinCard) izinCard.style.opacity = '1';
+  }
+  const info = document.getElementById('amHariInfo');
+  if (info && meta.jadwal_diatur) {
+    info.textContent = 'Jadwal: ' + (_amJadwalHari || []).join(', ') +
+      (meta.is_hari_mengajar ? ' · Hari ini ADA jam mapel' : ' · Hari ini TIDAK ada jam mapel');
+  }
+}
+
 async function loadAbsenMapelData() {
   const am = amSelectedAmpu();
   if (!am || !am.mapel_id || !am.kelas_id) {
@@ -14830,11 +14937,12 @@ async function loadAbsenMapelData() {
       mapel_id: am.mapel_id,
       kelas_id: am.kelas_id,
       tanggal,
-      periode_id: getSelectedPeriodeId() || periodeAktifId() || null,
+      periode_id: (typeof getSelectedPeriodeId === 'function' ? getSelectedPeriodeId() : null) || periodeAktifId() || null,
     });
     renderAbsenMapelTables(res);
+    applyAmHariMengajarUI(res?.meta || {});
     if (res?.meta?.auto_alpa > 0) {
-      toast(res.meta.auto_alpa + ' siswa otomatis Alpa (sesi sudah tutup)', 'ok');
+      toast(res.meta.auto_alpa + ' siswa otomatis Alpa (hari mengajar & sesi tutup)', 'ok');
     }
   } catch (e) {
     toast(errToText(e), 'err');
@@ -14916,6 +15024,10 @@ async function absenMapelNisn(nisn, statusOverride) {
   const am = amSelectedAmpu();
   if (!am || !am.mapel_id || !am.kelas_id) {
     toast('Pilih mapel & kelas dulu', 'err');
+    return;
+  }
+  if (_amIsHariMengajar === false) {
+    toast('Hari ini tidak ada jam mapel — absensi dilewati', 'err');
     return;
   }
   const kode = String(nisn || '').replace(/\D/g, '');
@@ -15018,8 +15130,11 @@ document.getElementById('amNisnInput')?.addEventListener('keydown', (e) => {
 document.getElementById('btnAmCam')?.addEventListener('click', () => amStartCam());
 document.getElementById('btnAmCamStop')?.addEventListener('click', () => amStopCam());
 document.getElementById('amFilterAmpu')?.addEventListener('change', () => {
-  if (document.getElementById('amFilterAmpu')?.value) loadAbsenMapelData();
+  if (document.getElementById('amFilterAmpu')?.value) {
+    loadAmJadwalHari().then(() => loadAbsenMapelData());
+  }
 });
+document.getElementById('btnAmSimpanHari')?.addEventListener('click', () => saveAmJadwalHari());
 
 /* ----- Input Izin/Sakit Absen Mapel ----- */
 let _amIzinTimer = null;
