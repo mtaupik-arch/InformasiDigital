@@ -3580,24 +3580,20 @@
         <label style="font-size:12px;display:flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" class="am-hari" value="Jumat"> Jumat</label>
         <label style="font-size:12px;display:flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" class="am-hari" value="Sabtu"> Sabtu</label>
         <button type="button" class="btn btn-primary btn-sm" id="btnAmSimpanHari">💾 Simpan Hari</button>
-        <span style="display:inline-flex;align-items:center;gap:6px;margin-left:8px;padding:4px 10px;background:#fff;border:1px solid #90caf9;border-radius:8px">
-          <label for="amJjtp" style="font-size:12px;font-weight:700;color:#1565c0;white-space:nowrap">JJTP</label>
-          <input type="number" id="amJjtp" min="0" max="200" step="1" value="" placeholder="0"
-            title="Jumlah Hari Tatap Muka Periode Ini — denominator % kehadiran mapel"
-            style="width:64px;padding:6px 8px;border:1.5px solid #90caf9;border-radius:6px;font-size:14px;font-weight:700;text-align:center;color:#0d47a1" />
-          <span style="font-size:10px;color:#546e7a;max-width:160px;line-height:1.2">Jumlah Hari Tatap Muka Periode Ini</span>
-        </span>
       </div>
       <div id="amHariInfo" style="font-size:12px;color:#555"></div>
     </div>
     <div id="amSkipBanner" style="display:none;padding:10px 12px;margin-bottom:10px;border-radius:8px;background:#fff3e0;border:1px solid #ffb74d;color:#e65100;font-size:13px;font-weight:600"></div>
     <div class="card" style="padding:12px;margin-bottom:10px" id="amScanCard">
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px">
-        <b style="font-size:13px;color:var(--primary)">📷 Scan Kamera (Hadir)</b>
-        <span style="font-size:11px;color:#888">Scan barcode/QR NISN lewat kamera · status = Hadir</span>
+        <b style="font-size:13px;color:var(--primary)">Scan / Input NISN (Hadir)</b>
+        <span style="font-size:11px;color:#888">Kamera atau ketik NISN lalu Enter · status = Hadir</span>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
-        <button type="button" class="btn btn-success btn-sm" id="btnAmCam">📷 Buka Kamera</button>
+        <input type="text" id="amNisnInput" inputmode="numeric" autocomplete="off" placeholder="NISN 10 digit"
+          style="flex:1;min-width:160px;max-width:240px;padding:10px 12px;border:1.5px solid #cfd8dc;border-radius:8px;font-size:16px;letter-spacing:2px;text-align:center" />
+        <button type="button" class="btn btn-success btn-sm" id="btnAmScanNisn">✓ Catat Hadir</button>
+        <button type="button" class="btn btn-outline btn-sm" id="btnAmCam">📷 Kamera</button>
         <button type="button" class="btn btn-outline btn-sm" id="btnAmCamStop" style="display:none">Tutup Kamera</button>
       </div>
       <div id="amQrReader" style="margin-top:10px;max-width:360px"></div>
@@ -3634,42 +3630,15 @@
           <span id="amRekapRange" style="font-size:11px;color:#888"></span>
           <span id="amHadirCount" style="font-size:11px;color:#888">0 siswa</span>
         </div>
-        <div style="padding:8px 12px;border-bottom:1px solid #eef2f7;display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;background:#f8fafc">
-          <div>
-            <label style="font-size:10px;font-weight:600;color:#555;display:block;margin-bottom:2px">Dari</label>
-            <input type="date" id="amRekapDari" class="search-box" style="min-width:130px;padding:6px 8px;font-size:12px" />
-          </div>
-          <div>
-            <label style="font-size:10px;font-weight:600;color:#555;display:block;margin-bottom:2px">Sampai</label>
-            <input type="date" id="amRekapSampai" class="search-box" style="min-width:130px;padding:6px 8px;font-size:12px" />
-          </div>
-          <button type="button" class="btn btn-primary btn-sm" id="btnAmRekapFilter">Terapkan Rentang</button>
-          <span style="font-size:10px;color:#888">Default: awal–akhir periode. Filter menampilkan semua status absensi siswa.</span>
-        </div>
         <div class="data-table-wrap">
           <table class="data-table" id="tableAmRekap">
             <thead>
               <tr>
                 <th>No</th><th>NISN</th><th>Nama</th>
-                <th>Hadir</th><th>Izin</th><th>Sakit</th><th>Alpa</th><th>Jml</th>
-                <th title="Persentase = (Hadir×1 + Sakit×0.75 + Izin×0.5) / JJTP × 100">% (÷JJTP)</th>
+                <th>Hadir</th><th>Izin</th><th>Sakit</th><th>Alpa</th><th>Jml</th><th>%</th>
               </tr>
             </thead>
             <tbody id="tbodyAmHadir"><tr class="empty-row"><td colspan="9">Pilih mapel/kelas lalu Muat Data</td></tr></tbody>
-          </table>
-        </div>
-        <div style="padding:8px 12px;border-top:1px solid #e8edf3;background:#eef6ff">
-          <b style="font-size:12px;color:#1565c0">📋 Detail Absensi (Edit / Hapus)</b>
-          <span id="amDetailCount" style="font-size:11px;color:#888;margin-left:8px">0 baris</span>
-        </div>
-        <div class="data-table-wrap" style="max-height:320px;overflow:auto">
-          <table class="data-table" id="tableAmDetail">
-            <thead>
-              <tr>
-                <th>No</th><th>Tanggal</th><th>NISN</th><th>Nama</th><th>Status</th><th>Jam</th><th>Aksi</th>
-              </tr>
-            </thead>
-            <tbody id="tbodyAmDetail"><tr class="empty-row"><td colspan="7">Pilih mapel/kelas lalu Muat Data</td></tr></tbody>
           </table>
         </div>
       </div>
@@ -12712,7 +12681,7 @@ function renderNilaiDaftar(payload) {
   thead.innerHTML = `<tr>
     <th class="col-no">No</th><th class="col-nisn">NISN</th><th class="col-nama">Nama</th><th class="col-lp">L/P</th>
     ${colHeads}<th class="col-nr">NR</th>
-    <th class="col-hadir" title="Persen kehadiran (sama logika Cek Syarat Naik/Lulus)">%Hadir</th>
+    <th class="col-hadir" title="Persen kehadiran absensi MAPEL ini (Hadir=1, Sakit=0.75, Izin=0.5) ÷ JJTP">%Hadir Mapel</th>
     <th class="col-katrol" title="((NR + M1×NM) / (1+M1)) × (%Hadir/100)">KATROL</th></tr>`;
   if (!rows.length) {
     tb.innerHTML = `<tr class="empty-row"><td colspan="${7 + columns.length}">Tidak ada data.</td></tr>`;
@@ -14218,9 +14187,15 @@ function renderNilaiSaya(payload) {
         const cls = ('ns-score' + (c === 'NR' ? ' ns-nr' : '') + ' ' + nsNilaiClass(val)).trim();
         return `<td class="${cls}">${nsFmt(val)}</td>`;
       }).join('');
+      let hp = r.hadir_persen;
+      let hpBadge = '';
+      if (hp != null && Number.isFinite(Number(hp))) {
+        hp = Math.round(Number(hp) * 100) / 100;
+        hpBadge = ' <span style="font-size:9px;font-weight:700;color:#1565c0;background:#e3f2fd;padding:1px 5px;border-radius:6px" title="Kehadiran mapel">'+hp+'%</span>';
+      }
       return `<tr>
         <td class="ns-no">${i + 1}</td>
-        <td class="ns-mapel">${escapeHtml(r.mapel_nama || r.mapel || '')}</td>
+        <td class="ns-mapel">${escapeHtml(r.mapel_nama || r.mapel || '')}${hpBadge}</td>
         ${cells}
       </tr>`;
     }).join('');
@@ -14245,15 +14220,15 @@ function renderNilaiSaya(payload) {
     );
     const hadirPct = payload?.hadir_persen != null ? Number(payload.hadir_persen) : null;
     const hadirStr = hadirPct != null && !isNaN(hadirPct) ? hadirPct.toFixed(2) + '%' : '—';
-    lines.push(`<div><b>NR</b> = Nilai Rapor tertimbang × persentase kehadiran</div>`);
+    lines.push(`<div><b>NR</b> = Nilai Rapor tertimbang × <b>kehadiran mapel</b> (bukan absensi umum)</div>`);
     const bobotParts = cols.filter(c => c !== 'NR' && c !== 'NR_MURNI' && Number(bobot[c]) > 0)
       .map(c => `${bobot[c]}% × ${c}`);
     if (bobotParts.length) {
-      lines.push(`<div style="margin-top:6px;color:#666">Rumus: <code>NR = (${bobotParts.join(' + ')}) × Kehadiran%</code></div>`);
+      lines.push(`<div style="margin-top:6px;color:#666">Rumus: <code>NR = (${bobotParts.join(' + ')}) × %Hadir Mapel</code></div>`);
     }
     lines.push(`<div style="margin-top:6px;padding:6px 8px;background:#eef0ff;border-radius:8px;border:1px solid #c5c8f8">
-      <b>Kehadiran siswa:</b> <code style="font-size:13px;color:#0000E6">${escapeHtml(hadirStr)}</code>
-      <span style="color:#666;font-size:11px"> · NR sudah dikalikan kehadiran</span>
+      <b>Rata-rata kehadiran mapel:</b> <code style="font-size:13px;color:#0000E6">${escapeHtml(hadirStr)}</code>
+      <span style="color:#666;font-size:11px"> · setiap mapel memakai % absensi mapel sendiri</span>
     </div>`);
     leg.innerHTML = lines.join('');
   }
@@ -14881,7 +14856,6 @@ function amSelectedAmpu() {
 
 let _amIsHariMengajar = true;
 let _amJadwalHari = [];
-let _amJjtp = 0;
 
 async function loadAmJadwalHari() {
   const am = amSelectedAmpu();
@@ -14893,20 +14867,15 @@ async function loadAmJadwalHari() {
       periode_id: (typeof getSelectedPeriodeId === 'function' ? getSelectedPeriodeId() : null) || periodeAktifId() || null,
     });
     const hari = res?.data?.hari || [];
-    const jjtp = res?.data?.jjtp != null ? Number(res.data.jjtp) : (res?.meta?.jjtp != null ? Number(res.meta.jjtp) : 0);
     _amJadwalHari = hari;
-    _amJjtp = Number.isFinite(jjtp) && jjtp > 0 ? jjtp : 0;
     document.querySelectorAll('.am-hari').forEach(cb => {
       cb.checked = hari.includes(cb.value);
     });
-    const jjtpEl = document.getElementById('amJjtp');
-    if (jjtpEl) jjtpEl.value = _amJjtp > 0 ? String(_amJjtp) : '';
     const info = document.getElementById('amHariInfo');
     if (info) {
-      const jjtpTxt = _amJjtp > 0 ? (' · JJTP: ' + _amJjtp + ' hari tatap muka') : ' · JJTP belum diisi';
       info.textContent = hari.length
-        ? ('Jadwal: ' + hari.join(', ') + ' — hari lain dilewati (tidak absen / tidak Alpa)' + jjtpTxt)
-        : 'Belum diatur — absen mapel diizinkan setiap hari. Atur hari mengajar agar sesuai jadwal.' + jjtpTxt;
+        ? ('Jadwal: ' + hari.join(', ') + ' — hari lain dilewati (tidak absen / tidak Alpa)')
+        : 'Belum diatur — absen mapel diizinkan setiap hari. Atur hari mengajar agar sesuai jadwal.';
     }
   } catch (e) {
     console.warn('jadwal_mengajar', e);
@@ -14922,20 +14891,15 @@ async function saveAmJadwalHari() {
     return;
   }
   const hari = [...document.querySelectorAll('.am-hari:checked')].map(cb => cb.value);
-  const jjtpRaw = document.getElementById('amJjtp')?.value;
-  const jjtp = Math.max(0, Math.min(200, parseInt(String(jjtpRaw || '0').replace(/\D/g, ''), 10) || 0));
   try {
     const res = await apiCall('save_jadwal_mengajar', {
       mapel_id: am.mapel_id,
       kelas_id: am.kelas_id,
       hari,
-      jjtp,
       periode_id: (typeof getSelectedPeriodeId === 'function' ? getSelectedPeriodeId() : null) || periodeAktifId() || null,
     });
-    toast(res.message || 'Hari mengajar & JJTP disimpan', 'ok');
+    toast(res.message || 'Hari mengajar disimpan', 'ok');
     _amJadwalHari = hari;
-    _amJjtp = jjtp;
-    if (document.getElementById('amJjtp')) document.getElementById('amJjtp').value = jjtp > 0 ? String(jjtp) : '';
     await loadAbsenMapelData();
   } catch (e) {
     toast(errToText(e), 'err');
@@ -14946,20 +14910,25 @@ function applyAmHariMengajarUI(meta) {
   const banner = document.getElementById('amSkipBanner');
   const scanCard = document.getElementById('amScanCard');
   const izinCard = document.querySelector('#page-absen-mapel .card[style*="fffde7"]');
-  _amIsHariMengajar = meta.is_hari_mengajar !== false;
+  const isLibur = !!meta.is_libur;
+  _amIsHariMengajar = !isLibur && meta.is_hari_mengajar !== false;
   _amJadwalHari = meta.jadwal_hari || _amJadwalHari || [];
-  if (meta.jjtp != null && Number(meta.jjtp) > 0) {
-    _amJjtp = Number(meta.jjtp);
-  }
-  const jjtpElMeta = document.getElementById('amJjtp');
-  if (jjtpElMeta && _amJjtp > 0) jjtpElMeta.value = String(_amJjtp);
   // sync checkboxes if meta has jadwal
   if (Array.isArray(meta.jadwal_hari)) {
     document.querySelectorAll('.am-hari').forEach(cb => {
       cb.checked = meta.jadwal_hari.includes(cb.value);
     });
   }
-  if (meta.jadwal_diatur && !_amIsHariMengajar) {
+  const disableScan = isLibur || (meta.jadwal_diatur && !_amIsHariMengajar);
+  if (isLibur) {
+    if (banner) {
+      banner.style.display = '';
+      banner.innerHTML = '🏖 <b>Hari libur</b> (' + escapeHtml(meta.libur_keterangan || meta.tanggal || '') +
+        '). Absensi mapel <u>tidak diterima</u> · scanner dinonaktifkan · tidak dihitung Alpa.';
+    }
+    if (scanCard) { scanCard.style.opacity = '0.45'; scanCard.style.pointerEvents = 'none'; }
+    if (izinCard) { izinCard.style.opacity = '0.45'; izinCard.style.pointerEvents = 'none'; }
+  } else if (meta.jadwal_diatur && !_amIsHariMengajar) {
     if (banner) {
       banner.style.display = '';
       banner.innerHTML = '⏭ Tidak ada jam mapel pada <b>' + escapeHtml(meta.hari_tanggal || '') +
@@ -14967,21 +14936,21 @@ function applyAmHariMengajarUI(meta) {
         escapeHtml((_amJadwalHari || []).join(', ') || '—') +
         '</b>. Absensi mapel <u>dilewati</u> — tidak perlu absen, tidak dihitung Alpa.';
     }
-    if (scanCard) scanCard.style.opacity = '0.45';
-    if (izinCard) izinCard.style.opacity = '0.45';
+    if (scanCard) { scanCard.style.opacity = '0.45'; scanCard.style.pointerEvents = 'none'; }
+    if (izinCard) { izinCard.style.opacity = '0.45'; izinCard.style.pointerEvents = 'none'; }
   } else {
     if (banner) { banner.style.display = 'none'; banner.innerHTML = ''; }
-    if (scanCard) scanCard.style.opacity = '1';
-    if (izinCard) izinCard.style.opacity = '1';
+    if (scanCard) { scanCard.style.opacity = '1'; scanCard.style.pointerEvents = ''; }
+    if (izinCard) { izinCard.style.opacity = '1'; izinCard.style.pointerEvents = ''; }
   }
   const info = document.getElementById('amHariInfo');
-  if (info && meta.jadwal_diatur) {
-    const jjtpShow = (meta.jjtp != null && Number(meta.jjtp) > 0)
-      ? Number(meta.jjtp)
-      : (_amJjtp > 0 ? _amJjtp : 0);
-    info.textContent = 'Jadwal: ' + (_amJadwalHari || []).join(', ') +
-      (meta.is_hari_mengajar ? ' · Hari ini ADA jam mapel' : ' · Hari ini TIDAK ada jam mapel') +
-      (jjtpShow > 0 ? (' · JJTP: ' + jjtpShow) : ' · JJTP belum diisi');
+  if (info) {
+    if (isLibur) {
+      info.textContent = 'Hari libur: ' + (meta.libur_keterangan || meta.tanggal || '') + ' — absensi mapel ditutup';
+    } else if (meta.jadwal_diatur) {
+      info.textContent = 'Jadwal: ' + (_amJadwalHari || []).join(', ') +
+        (meta.is_hari_mengajar ? ' · Hari ini ADA jam mapel' : ' · Hari ini TIDAK ada jam mapel');
+    }
   }
 }
 
@@ -14992,15 +14961,11 @@ async function loadAbsenMapelData() {
     return;
   }
   const tanggal = document.getElementById('amTanggal')?.value || amToday();
-  const dari = document.getElementById('amRekapDari')?.value || '';
-  const sampai = document.getElementById('amRekapSampai')?.value || '';
   try {
     const res = await apiCall('list_absen_mapel', {
       mapel_id: am.mapel_id,
       kelas_id: am.kelas_id,
       tanggal,
-      dari: dari || undefined,
-      sampai: sampai || undefined,
       periode_id: (typeof getSelectedPeriodeId === 'function' ? getSelectedPeriodeId() : null) || periodeAktifId() || null,
     });
     renderAbsenMapelTables(res);
@@ -15027,18 +14992,10 @@ function renderAbsenMapelTables(res) {
   }
   const rangeEl = document.getElementById('amRekapRange');
   if (rangeEl) {
-    let t = (meta.rekap_dari && meta.rekap_sampai)
+    rangeEl.textContent = (meta.rekap_dari && meta.rekap_sampai)
       ? (meta.rekap_dari + ' s/d ' + meta.rekap_sampai)
       : '';
-    const j = meta.jjtp != null ? Number(meta.jjtp) : 0;
-    if (j > 0) t = (t ? t + ' · ' : '') + 'JJTP ' + j;
-    rangeEl.textContent = t;
   }
-  // Isi default rentang dari meta (periode) jika input masih kosong
-  const dariEl = document.getElementById('amRekapDari');
-  const sampaiEl = document.getElementById('amRekapSampai');
-  if (dariEl && !dariEl.value && meta.rekap_dari) dariEl.value = String(meta.rekap_dari).slice(0, 10);
-  if (sampaiEl && !sampaiEl.value && meta.rekap_sampai) sampaiEl.value = String(meta.rekap_sampai).slice(0, 10);
   const hadirList = res?.data?.hadir || [];
   const belumList = res?.data?.belum || [];
 
@@ -15112,52 +15069,6 @@ function renderAbsenMapelTables(res) {
     }
   }
 
-  // Detail absensi per baris (Edit/Hapus) — semua status dalam rentang
-  const detail = res?.data?.detail || [];
-  const tbD = document.getElementById('tbodyAmDetail');
-  const dc = document.getElementById('amDetailCount');
-  if (dc) dc.textContent = detail.length + ' baris';
-  if (tbD) {
-    if (!detail.length) {
-      tbD.innerHTML = '<tr class="empty-row"><td colspan="7">Belum ada absensi mapel pada rentang ini</td></tr>';
-    } else {
-      const stStyle = (st) => {
-        const s = String(st || '');
-        if (s === 'Hadir' || s === 'TW' || s === 'TL') return 'background:#e8f5e9;color:#2e7d32;font-weight:700';
-        if (s === 'Izin') return 'background:#fff8e1;color:#f9a825;font-weight:700';
-        if (s === 'Sakit') return 'background:#fff3e0;color:#ef6c00;font-weight:700';
-        if (s === 'Alpa' || s === 'Tidak Hadir') return 'background:#ffebee;color:#c62828;font-weight:700';
-        return 'background:#f5f5f5;color:#757575;font-weight:600';
-      };
-      tbD.innerHTML = detail.map((r, i) => {
-        let st = String(r.status || '').trim();
-        if (st === 'TW' || st === 'TL') st = 'Hadir';
-        if (st === 'Tidak Hadir') st = 'Alpa';
-        const jam = r.jam ? String(r.jam).slice(11, 19) : '—';
-        const tgl = String(r.tanggal || '').slice(0, 10);
-        const id = escapeHtml(String(r.id || ''));
-        return '<tr data-id="' + id + '">'
-          + '<td>' + (i + 1) + '</td>'
-          + '<td style="font-size:11px;white-space:nowrap">' + escapeHtml(tgl) + '</td>'
-          + '<td style="font-family:monospace;font-size:11px">' + escapeHtml(maskNisn(String(r.kode || r.nisn || ''))) + '</td>'
-          + '<td>' + escapeHtml(r.nama || '') + '</td>'
-          + '<td><span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;'
-          + stStyle(st) + '">' + escapeHtml(st) + '</span></td>'
-          + '<td style="font-size:11px">' + escapeHtml(jam) + '</td>'
-          + '<td style="white-space:nowrap">'
-          + '<button type="button" class="btn btn-outline btn-sm am-edit-row" data-id="' + id + '" data-status="' + escapeHtml(st) + '" style="padding:2px 6px;font-size:10px;margin-right:2px">✏️</button>'
-          + '<button type="button" class="btn btn-outline btn-sm am-del-row" data-id="' + id + '" style="padding:2px 6px;font-size:10px;color:#c62828">🗑</button>'
-          + '</td></tr>';
-      }).join('');
-      tbD.querySelectorAll('.am-edit-row').forEach(btn => {
-        btn.addEventListener('click', () => amEditAbsenRow(btn.getAttribute('data-id'), btn.getAttribute('data-status')));
-      });
-      tbD.querySelectorAll('.am-del-row').forEach(btn => {
-        btn.addEventListener('click', () => amDeleteAbsenRow(btn.getAttribute('data-id')));
-      });
-    }
-  }
-
   // Tabel kanan = RIWAYAT SCAN HARI INI
   const tbB = document.getElementById('tbodyAmBelum');
   if (tbB) {
@@ -15185,50 +15096,6 @@ function renderAbsenMapelTables(res) {
       }).join('');
     }
   }
-}
-
-
-async function amEditAbsenRow(id, currentStatus) {
-  if (!id) return;
-  const am = amSelectedAmpu();
-  if (!am || !am.mapel_id || !am.kelas_id) { toast('Pilih mapel & kelas', 'err'); return; }
-  const opts = 'Hadir / Izin / Sakit / Alpa';
-  const neu = await sisPrompt('Ubah status (' + opts + '):', currentStatus || 'Hadir');
-  if (neu == null) return;
-  let st = String(neu).trim();
-  const map = { hadir: 'Hadir', tw: 'Hadir', tl: 'Hadir', izin: 'Izin', sakit: 'Sakit', alpa: 'Alpa', 'tidak hadir': 'Alpa' };
-  const key = st.toLowerCase();
-  st = map[key] || st;
-  if (!['Hadir', 'Izin', 'Sakit', 'Alpa'].includes(st)) {
-    toast('Status harus: Hadir, Izin, Sakit, atau Alpa', 'err');
-    return;
-  }
-  try {
-    await apiCall('update_absen_mapel', {
-      id,
-      status: st,
-      mapel_id: am.mapel_id,
-      kelas_id: am.kelas_id,
-    });
-    toast('Status diperbarui: ' + st, 'ok');
-    await loadAbsenMapelData();
-  } catch (e) { toast(errToText(e), 'err'); }
-}
-
-async function amDeleteAbsenRow(id) {
-  if (!id) return;
-  const am = amSelectedAmpu();
-  if (!am || !am.mapel_id || !am.kelas_id) { toast('Pilih mapel & kelas', 'err'); return; }
-  if (!await sisConfirm('Hapus baris absensi mapel ini?')) return;
-  try {
-    await apiCall('delete_absen_mapel', {
-      ids: [id],
-      mapel_id: am.mapel_id,
-      kelas_id: am.kelas_id,
-    });
-    toast('Absensi dihapus', 'ok');
-    await loadAbsenMapelData();
-  } catch (e) { toast(errToText(e), 'err'); }
 }
 
 async function absenMapelNisn(nisn, statusOverride) {
@@ -15266,6 +15133,8 @@ async function absenMapelNisn(nisn, statusOverride) {
     }
     if (box) box.innerHTML = '<div style="color:#2e7d32;font-weight:700">' + escapeHtml(res.message || 'OK') + '</div>';
     toast(res.message || 'Tersimpan', 'ok');
+    const inp = document.getElementById('amNisnInput');
+    if (inp) { inp.value = ''; inp.focus(); }
     await loadAbsenMapelData();
   } catch (e) {
     if (box) box.innerHTML = '<div style="color:#c62828">' + escapeHtml(errToText(e)) + '</div>';
@@ -15274,6 +15143,10 @@ async function absenMapelNisn(nisn, statusOverride) {
 }
 
 async function amStartCam() {
+  if (_amIsHariMengajar === false) {
+    toast('Scanner nonaktif: hari libur atau tidak ada jam mapel', 'err');
+    return;
+  }
   const el = document.getElementById('amQrReader');
   const btn = document.getElementById('btnAmCam');
   const btnStop = document.getElementById('btnAmCamStop');
@@ -15327,9 +15200,17 @@ async function amStopCam() {
 }
 
 document.getElementById('btnAmMuat')?.addEventListener('click', () => loadAbsenMapelData());
+document.getElementById('btnAmScanNisn')?.addEventListener('click', () => {
+  absenMapelNisn(document.getElementById('amNisnInput')?.value || '');
+});
+document.getElementById('amNisnInput')?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    absenMapelNisn(document.getElementById('amNisnInput')?.value || '');
+  }
+});
 document.getElementById('btnAmCam')?.addEventListener('click', () => amStartCam());
 document.getElementById('btnAmCamStop')?.addEventListener('click', () => amStopCam());
-document.getElementById('btnAmRekapFilter')?.addEventListener('click', () => loadAbsenMapelData());
 document.getElementById('amFilterAmpu')?.addEventListener('change', () => {
   if (document.getElementById('amFilterAmpu')?.value) {
     loadAmJadwalHari().then(() => loadAbsenMapelData());
