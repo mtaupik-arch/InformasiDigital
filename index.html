@@ -3583,7 +3583,7 @@
         <span style="margin-left:8px;display:inline-flex;align-items:center;gap:6px;padding:4px 10px;background:#fff;border:1px solid #90caf9;border-radius:8px">
           <label for="amJjtp" style="font-size:12px;font-weight:700;color:#1565c0;white-space:nowrap">JJTP</label>
           <input type="number" id="amJjtp" min="0" step="1" placeholder="0"
-            title="Jumlah Hari Tatap Muka Periode Ini — dipakai hitung % hadir mapel"
+            title="Jumlah Hari Tatap Muka Periode Ini"
             style="width:72px;padding:6px 8px;border:1.5px solid #90caf9;border-radius:6px;font-size:14px;font-weight:700;text-align:center" />
           <span style="font-size:10px;color:#666">hari tatap muka</span>
         </span>
@@ -3593,14 +3593,11 @@
     <div id="amSkipBanner" style="display:none;padding:10px 12px;margin-bottom:10px;border-radius:8px;background:#fff3e0;border:1px solid #ffb74d;color:#e65100;font-size:13px;font-weight:600"></div>
     <div class="card" style="padding:12px;margin-bottom:10px" id="amScanCard">
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px">
-        <b style="font-size:13px;color:var(--primary)">Scan / Input NISN (Hadir)</b>
-        <span style="font-size:11px;color:#888">Kamera atau ketik NISN lalu Enter · status = Hadir</span>
+        <b style="font-size:13px;color:var(--primary)">📷 Scan Kamera (Hadir)</b>
+        <span style="font-size:11px;color:#888">Scan barcode/QR NISN lewat kamera · status = Hadir</span>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
-        <input type="text" id="amNisnInput" inputmode="numeric" autocomplete="off" placeholder="NISN 10 digit"
-          style="flex:1;min-width:160px;max-width:240px;padding:10px 12px;border:1.5px solid #cfd8dc;border-radius:8px;font-size:16px;letter-spacing:2px;text-align:center" />
-        <button type="button" class="btn btn-success btn-sm" id="btnAmScanNisn">✓ Catat Hadir</button>
-        <button type="button" class="btn btn-outline btn-sm" id="btnAmCam">📷 Kamera</button>
+        <button type="button" class="btn btn-success btn-sm" id="btnAmCam">📷 Buka Kamera</button>
         <button type="button" class="btn btn-outline btn-sm" id="btnAmCamStop" style="display:none">Tutup Kamera</button>
       </div>
       <div id="amQrReader" style="margin-top:10px;max-width:360px"></div>
@@ -3672,6 +3669,32 @@
         </div>
       </div>
     </div>
+    <div class="data-card" style="padding:0;margin-top:12px" id="amDetailCard">
+      <div style="padding:10px 12px;border-bottom:1px solid #e8edf3;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <b style="font-size:13px;color:#1565c0">✏️ Detail / Edit Absen Mapel</b>
+        <span style="font-size:11px;color:#888">Edit status atau Hapus · filter tanggal</span>
+        <span class="spacer"></span>
+        <label style="font-size:11px;color:#555">Dari
+          <input type="date" id="amDetailDari" style="padding:4px 6px;border:1px solid #cfd8dc;border-radius:6px;font-size:12px" />
+        </label>
+        <label style="font-size:11px;color:#555">Sampai
+          <input type="date" id="amDetailSampai" style="padding:4px 6px;border:1px solid #cfd8dc;border-radius:6px;font-size:12px" />
+        </label>
+        <button type="button" class="btn btn-outline btn-sm" id="btnAmDetailMuat">Muat Detail</button>
+        <span id="amDetailCount" style="font-size:11px;color:#888">0 baris</span>
+      </div>
+      <div class="data-table-wrap" style="max-height:360px;overflow:auto">
+        <table class="data-table" id="tableAmDetail">
+          <thead>
+            <tr>
+              <th>No</th><th>Tanggal</th><th>NISN</th><th>Nama</th><th>Status</th><th>Jam</th><th>Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="tbodyAmDetail"><tr class="empty-row"><td colspan="7">Muat data mapel/kelas dulu</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
   </div>
 
 <div class="page" id="page-sesi-libur">
@@ -14898,11 +14921,7 @@ async function amDetailSave(id) {
   const sel = document.querySelector('select.am-detail-status[data-id="'+id+'"]');
   const status = sel ? sel.value : 'Hadir';
   try {
-    await apiCall('update_absen_mapel', {
-      id, status,
-      mapel_id: am.mapel_id,
-      kelas_id: am.kelas_id,
-    });
+    await apiCall('update_absen_mapel', { id, status, mapel_id: am.mapel_id, kelas_id: am.kelas_id });
     toast('Status diperbarui: ' + status, 'ok');
     await loadAbsenMapelData();
   } catch (e) { toast(errToText(e), 'err'); }
@@ -14913,11 +14932,7 @@ async function amDetailDel(id) {
   const am = amSelectedAmpu();
   if (!am) { toast('Pilih mapel/kelas', 'err'); return; }
   try {
-    await apiCall('delete_absen_mapel', {
-      id, ids: [id],
-      mapel_id: am.mapel_id,
-      kelas_id: am.kelas_id,
-    });
+    await apiCall('delete_absen_mapel', { id, ids: [id], mapel_id: am.mapel_id, kelas_id: am.kelas_id });
     toast('Record dihapus', 'ok');
     await loadAbsenMapelData();
   } catch (e) { toast(errToText(e), 'err'); }
@@ -15035,9 +15050,10 @@ function renderAbsenMapelTables(res) {
   }
   const rangeEl = document.getElementById('amRekapRange');
   if (rangeEl) {
-    rangeEl.textContent = (meta.rekap_dari && meta.rekap_sampai)
-      ? (meta.rekap_dari + ' s/d ' + meta.rekap_sampai)
-      : '';
+    let rt = (meta.rekap_dari && meta.rekap_sampai) ? (meta.rekap_dari + ' s/d ' + meta.rekap_sampai) : '';
+    if (meta.rekap_rows != null) rt += ' · ' + meta.rekap_rows + ' record';
+    if (meta.jjtp) rt += ' · JJTP ' + meta.jjtp;
+    rangeEl.textContent = rt;
   }
   const hadirList = res?.data?.hadir || [];
   const belumList = res?.data?.belum || [];
@@ -15140,7 +15156,7 @@ function renderAbsenMapelTables(res) {
     }
   }
 
-  // Tabel Detail Edit/Hapus
+  // Detail Edit/Hapus
   const detail = res?.data?.detail || [];
   window._amDetailRows = detail;
   const tbD = document.getElementById('tbodyAmDetail');
@@ -15153,7 +15169,10 @@ function renderAbsenMapelTables(res) {
       const stOpt = ['Hadir','Izin','Sakit','Alpa'];
       tbD.innerHTML = detail.map((r, i) => {
         const st = String(r.status || 'Hadir');
-        const opts = stOpt.map(s => '<option value="'+s+'"'+(s===st||(st==='TW'||st==='TL')&&s==='Hadir'?' selected':'')+'>'+s+'</option>').join('');
+        const opts = stOpt.map(s => {
+          const sel = (s === st || ((st === 'TW' || st === 'TL') && s === 'Hadir')) ? ' selected' : '';
+          return '<option value="'+s+'"'+sel+'>'+s+'</option>';
+        }).join('');
         const jam = r.jam ? String(r.jam).slice(11,19) : '—';
         const id = r.id != null ? String(r.id) : '';
         return '<tr data-id="'+escapeHtml(id)+'">'
@@ -15207,8 +15226,6 @@ async function absenMapelNisn(nisn, statusOverride) {
     }
     if (box) box.innerHTML = '<div style="color:#2e7d32;font-weight:700">' + escapeHtml(res.message || 'OK') + '</div>';
     toast(res.message || 'Tersimpan', 'ok');
-    const inp = document.getElementById('amNisnInput');
-    if (inp) { inp.value = ''; inp.focus(); }
     await loadAbsenMapelData();
   } catch (e) {
     if (box) box.innerHTML = '<div style="color:#c62828">' + escapeHtml(errToText(e)) + '</div>';
@@ -15270,15 +15287,6 @@ async function amStopCam() {
 }
 
 document.getElementById('btnAmMuat')?.addEventListener('click', () => loadAbsenMapelData());
-document.getElementById('btnAmScanNisn')?.addEventListener('click', () => {
-  absenMapelNisn(document.getElementById('amNisnInput')?.value || '');
-});
-document.getElementById('amNisnInput')?.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') {
-    e.preventDefault();
-    absenMapelNisn(document.getElementById('amNisnInput')?.value || '');
-  }
-});
 document.getElementById('btnAmCam')?.addEventListener('click', () => amStartCam());
 document.getElementById('btnAmCamStop')?.addEventListener('click', () => amStopCam());
 document.getElementById('amFilterAmpu')?.addEventListener('change', () => {
@@ -15290,9 +15298,7 @@ document.getElementById('btnAmSimpanHari')?.addEventListener('click', () => save
 
 document.getElementById('btnAmDetailMuat')?.addEventListener('click', () => loadAbsenMapelData());
 document.getElementById('tbodyAmDetail')?.addEventListener('click', (e) => {
-  const t = e.target;
-  if (!t) return;
-  const btn = t.closest ? t.closest('button') : null;
+  const btn = e.target && e.target.closest ? e.target.closest('button') : null;
   if (!btn) return;
   const id = btn.getAttribute('data-id');
   if (btn.classList.contains('am-detail-save')) amDetailSave(id);
