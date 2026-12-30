@@ -3582,8 +3582,7 @@
         <button type="button" class="btn btn-primary btn-sm" id="btnAmSimpanHari">💾 Simpan Hari</button>
         <span style="margin-left:8px;display:inline-flex;align-items:center;gap:6px;padding:4px 10px;background:#fff;border:1px solid #90caf9;border-radius:8px">
           <label for="amJjtp" style="font-size:12px;font-weight:700;color:#1565c0;white-space:nowrap">JJTP</label>
-          <input type="number" id="amJjtp" min="0" step="1" placeholder="0"
-            title="Jumlah Hari Tatap Muka Periode Ini"
+          <input type="number" id="amJjtp" min="0" step="1" placeholder="0" title="Jumlah Hari Tatap Muka Periode Ini"
             style="width:72px;padding:6px 8px;border:1.5px solid #90caf9;border-radius:6px;font-size:14px;font-weight:700;text-align:center" />
           <span style="font-size:10px;color:#666">hari tatap muka</span>
         </span>
@@ -3594,7 +3593,7 @@
     <div class="card" style="padding:12px;margin-bottom:10px" id="amScanCard">
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px">
         <b style="font-size:13px;color:var(--primary)">📷 Scan Kamera (Hadir)</b>
-        <span style="font-size:11px;color:#888">Scan barcode/QR NISN lewat kamera · status = Hadir</span>
+        <span style="font-size:11px;color:#888">Scan barcode/QR · kamera tetap hidup · scan ulang ditolak</span>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
         <button type="button" class="btn btn-success btn-sm" id="btnAmCam">📷 Buka Kamera</button>
@@ -3672,24 +3671,15 @@
     <div class="data-card" style="padding:0;margin-top:12px" id="amDetailCard">
       <div style="padding:10px 12px;border-bottom:1px solid #e8edf3;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
         <b style="font-size:13px;color:#1565c0">✏️ Detail / Edit Absen Mapel</b>
-        <span style="font-size:11px;color:#888">Edit status atau Hapus · filter tanggal</span>
         <span class="spacer"></span>
-        <label style="font-size:11px;color:#555">Dari
-          <input type="date" id="amDetailDari" style="padding:4px 6px;border:1px solid #cfd8dc;border-radius:6px;font-size:12px" />
-        </label>
-        <label style="font-size:11px;color:#555">Sampai
-          <input type="date" id="amDetailSampai" style="padding:4px 6px;border:1px solid #cfd8dc;border-radius:6px;font-size:12px" />
-        </label>
+        <label style="font-size:11px;color:#555">Dari <input type="date" id="amDetailDari" style="padding:4px 6px;border:1px solid #cfd8dc;border-radius:6px;font-size:12px" /></label>
+        <label style="font-size:11px;color:#555">Sampai <input type="date" id="amDetailSampai" style="padding:4px 6px;border:1px solid #cfd8dc;border-radius:6px;font-size:12px" /></label>
         <button type="button" class="btn btn-outline btn-sm" id="btnAmDetailMuat">Muat Detail</button>
         <span id="amDetailCount" style="font-size:11px;color:#888">0 baris</span>
       </div>
       <div class="data-table-wrap" style="max-height:360px;overflow:auto">
         <table class="data-table" id="tableAmDetail">
-          <thead>
-            <tr>
-              <th>No</th><th>Tanggal</th><th>NISN</th><th>Nama</th><th>Status</th><th>Jam</th><th>Aksi</th>
-            </tr>
-          </thead>
+          <thead><tr><th>No</th><th>Tanggal</th><th>NISN</th><th>Nama</th><th>Status</th><th>Jam</th><th>Aksi</th></tr></thead>
           <tbody id="tbodyAmDetail"><tr class="empty-row"><td colspan="7">Muat data mapel/kelas dulu</td></tr></tbody>
         </table>
       </div>
@@ -14816,6 +14806,11 @@ async function refreshKegiatanMenuVisibility() {
 let _amAmpu = [];
 let _amQr = null;
 let _amCamOn = false;
+let _amScanBusy = false;
+let _amLastScanCode = '';
+let _amLastScanTime = 0;
+const AM_SCAN_SAME_CODE_MS = 700;
+const AM_SCAN_BUSY_PAD_MS = 100;
 
 function amToday() {
   const d = new Date();
@@ -15050,10 +15045,9 @@ function renderAbsenMapelTables(res) {
   }
   const rangeEl = document.getElementById('amRekapRange');
   if (rangeEl) {
-    let rt = (meta.rekap_dari && meta.rekap_sampai) ? (meta.rekap_dari + ' s/d ' + meta.rekap_sampai) : '';
-    if (meta.rekap_rows != null) rt += ' · ' + meta.rekap_rows + ' record';
-    if (meta.jjtp) rt += ' · JJTP ' + meta.jjtp;
-    rangeEl.textContent = rt;
+    rangeEl.textContent = (meta.rekap_dari && meta.rekap_sampai)
+      ? (meta.rekap_dari + ' s/d ' + meta.rekap_sampai)
+      : '';
   }
   const hadirList = res?.data?.hadir || [];
   const belumList = res?.data?.belum || [];
@@ -15156,7 +15150,6 @@ function renderAbsenMapelTables(res) {
     }
   }
 
-  // Detail Edit/Hapus
   const detail = res?.data?.detail || [];
   window._amDetailRows = detail;
   const tbD = document.getElementById('tbodyAmDetail');
@@ -15183,8 +15176,8 @@ function renderAbsenMapelTables(res) {
           + '<td><select class="am-detail-status" data-id="'+escapeHtml(id)+'" style="padding:2px 4px;font-size:12px;border-radius:4px">'+opts+'</select></td>'
           + '<td style="font-size:11px">'+escapeHtml(jam)+'</td>'
           + '<td style="white-space:nowrap">'
-          + '<button type="button" class="btn btn-outline btn-sm am-detail-save" data-id="'+escapeHtml(id)+'" title="Simpan status" style="padding:2px 6px;font-size:11px">💾</button> '
-          + '<button type="button" class="btn btn-outline btn-sm am-detail-del" data-id="'+escapeHtml(id)+'" title="Hapus" style="padding:2px 6px;font-size:11px;color:#c62828">🗑</button>'
+          + '<button type="button" class="btn btn-outline btn-sm am-detail-save" data-id="'+escapeHtml(id)+'" style="padding:2px 6px;font-size:11px">💾</button> '
+          + '<button type="button" class="btn btn-outline btn-sm am-detail-del" data-id="'+escapeHtml(id)+'" style="padding:2px 6px;font-size:11px;color:#c62828">🗑</button>'
           + '</td></tr>';
       }).join('');
     }
@@ -15195,16 +15188,16 @@ async function absenMapelNisn(nisn, statusOverride) {
   const am = amSelectedAmpu();
   if (!am || !am.mapel_id || !am.kelas_id) {
     toast('Pilih mapel & kelas dulu', 'err');
-    return;
+    return { ok: false, type: 'err', silent: false };
   }
   if (_amIsHariMengajar === false) {
     toast('Hari ini tidak ada jam mapel — absensi dilewati', 'err');
-    return;
+    return { ok: false, type: 'reject', silent: false };
   }
   const kode = String(nisn || '').replace(/\D/g, '');
   if (kode.length < 8) {
     toast('NISN tidak valid', 'err');
-    return;
+    return { ok: false, type: 'err', silent: false };
   }
   const status = statusOverride || 'Hadir';
   const tanggal = document.getElementById('amTanggal')?.value || amToday();
@@ -15219,17 +15212,81 @@ async function absenMapelNisn(nisn, statusOverride) {
       metode: _amCamOn ? 'qr' : 'manual',
       periode_id: periodeAktifId(),
     });
-    if (res.status === 'reject') {
-      if (box) box.innerHTML = '<div style="color:#c62828;font-weight:600">' + escapeHtml(res.message || 'Ditolak') + '</div>';
-      toast(res.message || 'Ditolak', 'err');
-      return;
+    if (res.status === 'reject' || res.status === 'warning') {
+      const msg = res.message || 'Ditolak';
+      if (box) box.innerHTML = '<div style="color:#c62828;font-weight:700">' + escapeHtml(msg) + '</div>';
+      toast(msg, 'err');
+      if (typeof showBigPopup === 'function') {
+        showBigPopup('warn', 'Sudah Absen / Ditolak', escapeHtml(msg), 1200);
+      }
+      return { ok: false, type: 'reject', msg: msg };
     }
-    if (box) box.innerHTML = '<div style="color:#2e7d32;font-weight:700">' + escapeHtml(res.message || 'OK') + '</div>';
-    toast(res.message || 'Tersimpan', 'ok');
-    await loadAbsenMapelData();
+    const okMsg = res.message || 'OK';
+    if (box) box.innerHTML = '<div style="color:#2e7d32;font-weight:700">' + escapeHtml(okMsg) + '</div>';
+    toast(okMsg, 'ok');
+    if (typeof showBigPopup === 'function') {
+      showBigPopup('ok', 'Absen Mapel Berhasil', escapeHtml(okMsg), 650);
+    }
+    // refresh tabel di latar — jangan blok kamera
+    setTimeout(() => { try { loadAbsenMapelData(); } catch (_) {} }, 80);
+    return { ok: true, type: 'ok', msg: okMsg };
   } catch (e) {
-    if (box) box.innerHTML = '<div style="color:#c62828">' + escapeHtml(errToText(e)) + '</div>';
-    toast(errToText(e), 'err');
+    const msg = errToText(e);
+    if (box) box.innerHTML = '<div style="color:#c62828">' + escapeHtml(msg) + '</div>';
+    toast(msg, 'err');
+    if (typeof showBigPopup === 'function') {
+      showBigPopup('err', 'Absen Mapel Gagal', escapeHtml(msg), 0);
+    }
+    return { ok: false, type: 'err', msg: msg };
+  }
+}
+
+function buildAmScanQrConfig() {
+  const cfg = {
+    fps: 60,
+    qrbox: function (viewW, viewH) {
+      const side = Math.floor(Math.min(viewW, viewH) * 0.82);
+      const s = Math.max(200, Math.min(side, 380));
+      return { width: s, height: s };
+    },
+    aspectRatio: 1.0,
+    disableFlip: false
+  };
+  try { cfg.experimentalFeatures = { useBarCodeDetectorIfSupported: true }; } catch (_) {}
+  try {
+    if (typeof Html5QrcodeSupportedFormats !== 'undefined') {
+      cfg.formatsToSupport = [
+        Html5QrcodeSupportedFormats.QR_CODE,
+        Html5QrcodeSupportedFormats.CODE_128,
+        Html5QrcodeSupportedFormats.CODE_39,
+        Html5QrcodeSupportedFormats.EAN_13,
+        Html5QrcodeSupportedFormats.EAN_8
+      ];
+    }
+  } catch (_) {}
+  return cfg;
+}
+
+function onAmScanSuccessFast(decodedText) {
+  try {
+    if (!_amCamOn || _amScanBusy) return;
+    const dig = String(decodedText || '').replace(/\D/g, '');
+    if (dig.length < 8) return;
+    const now = Date.now();
+    if (dig === _amLastScanCode && (now - _amLastScanTime) < AM_SCAN_SAME_CODE_MS) return;
+    _amLastScanCode = dig;
+    _amLastScanTime = now;
+    _amScanBusy = true;
+    try { if (navigator.vibrate) navigator.vibrate(25); } catch (_) {}
+    // Kamera TETAP hidup (tidak pause) — sama seperti absensi umum
+    absenMapelNisn(dig)
+      .catch((e) => console.error('absenMapelNisn', e))
+      .finally(() => {
+        setTimeout(() => { _amScanBusy = false; }, AM_SCAN_BUSY_PAD_MS);
+      });
+  } catch (e) {
+    console.error('onAmScanSuccessFast', e);
+    _amScanBusy = false;
   }
 }
 
@@ -15238,35 +15295,69 @@ async function amStartCam() {
   const btn = document.getElementById('btnAmCam');
   const btnStop = document.getElementById('btnAmCamStop');
   if (!el) return;
+  if (_amIsHariMengajar === false) {
+    toast('Scanner nonaktif: hari libur atau tidak ada jam mapel', 'err');
+    return;
+  }
   if (typeof Html5Qrcode === 'undefined') {
     toast('Library kamera belum dimuat', 'err');
     return;
   }
   try {
     if (_amQr) {
-      try { await _amQr.stop(); } catch (_) {}
-      try { await _amQr.clear(); } catch (_) {}
+      try {
+        const st = (typeof _amQr.getState === 'function') ? _amQr.getState() : 2;
+        if (st === 2 || st === 3) await _amQr.stop();
+      } catch (_) {}
+      try { _amQr.clear(); } catch (_) {}
+      _amQr = null;
     }
-    _amQr = new Html5Qrcode('amQrReader');
-    await _amQr.start(
-      { facingMode: 'environment' },
-      { fps: 8, qrbox: { width: 220, height: 220 } },
-      async (decoded) => {
-        const dig = String(decoded || '').replace(/\D/g, '');
-        if (dig.length >= 8) {
-          try { await _amQr.pause(true); } catch (_) {}
-          await absenMapelNisn(dig);
-          setTimeout(async () => {
-            try { await _amQr.resume(); } catch (_) {}
-          }, 1200);
-        }
-      },
-      () => {}
-    );
+    el.innerHTML = '';
+    _amScanBusy = false;
+    _amLastScanCode = '';
+    _amLastScanTime = 0;
+    _amQr = new Html5Qrcode('amQrReader', { verbose: false });
+    const cfg = buildAmScanQrConfig();
+    let started = false;
+    try {
+      await _amQr.start({ facingMode: 'environment' }, cfg, onAmScanSuccessFast, () => {});
+      started = true;
+    } catch (e1) {
+      // fallback: pilih kamera belakang dari daftar
+      try {
+        const cams = await Html5Qrcode.getCameras();
+        const back = (cams || []).find(c => /back|rear|environment/i.test(c.label || '')) || (cams || [])[0];
+        if (back && back.id) {
+          await _amQr.start(back.id, cfg, onAmScanSuccessFast, () => {});
+          started = true;
+        } else throw e1;
+      } catch (e2) {
+        throw e2;
+      }
+    }
+    if (!started) throw new Error('Kamera tidak bisa dimulai');
     _amCamOn = true;
     if (btn) btn.style.display = 'none';
     if (btnStop) btnStop.style.display = '';
+    // continuous focus (sama absensi umum)
+    setTimeout(() => {
+      try {
+        const v = document.querySelector('#amQrReader video');
+        const stream = v && v.srcObject;
+        const track = stream && stream.getVideoTracks && stream.getVideoTracks()[0];
+        if (track) {
+          const caps = track.getCapabilities ? track.getCapabilities() : {};
+          const modes = caps.focusMode ? (Array.isArray(caps.focusMode) ? caps.focusMode : [caps.focusMode]) : [];
+          const advanced = [];
+          if (modes.indexOf('continuous') >= 0) advanced.push({ focusMode: 'continuous' });
+          else if (modes.indexOf('single-shot') >= 0) advanced.push({ focusMode: 'single-shot' });
+          if (caps.pointsOfInterest) advanced.push({ pointsOfInterest: [{ x: 0.5, y: 0.5 }] });
+          if (advanced.length) track.applyConstraints({ advanced }).catch(() => {});
+        }
+      } catch (_) {}
+    }, 300);
   } catch (e) {
+    _amCamOn = false;
     toast('Kamera: ' + errToText(e), 'err');
   }
 }
@@ -15274,14 +15365,20 @@ async function amStartCam() {
 async function amStopCam() {
   const btn = document.getElementById('btnAmCam');
   const btnStop = document.getElementById('btnAmCamStop');
+  _amCamOn = false;
+  _amScanBusy = false;
   try {
     if (_amQr) {
-      try { await _amQr.stop(); } catch (_) {}
-      try { await _amQr.clear(); } catch (_) {}
+      try {
+        const st = (typeof _amQr.getState === 'function') ? _amQr.getState() : 2;
+        if (st === 2 || st === 3) await _amQr.stop();
+      } catch (_) {}
+      try { _amQr.clear(); } catch (_) {}
     }
   } catch (_) {}
   _amQr = null;
-  _amCamOn = false;
+  const el = document.getElementById('amQrReader');
+  if (el) el.innerHTML = '';
   if (btn) btn.style.display = '';
   if (btnStop) btnStop.style.display = 'none';
 }
