@@ -15083,15 +15083,37 @@ function applyAmHariMengajarUI(meta) {
   const banner = document.getElementById('amSkipBanner');
   const scanCard = document.getElementById('amScanCard');
   const izinCard = document.querySelector('#page-absen-mapel .card[style*="fffde7"]');
-  _amIsHariMengajar = meta.is_hari_mengajar !== false;
+  const isLibur = !!meta.is_libur;
+  // Client-side fallback: cek store hari_libur (sama absensi umum)
+  let liburLocal = null;
+  try {
+    const tgl = meta.tanggal || (document.getElementById('amTanggal')?.value) || (typeof todayStr === 'function' ? todayStr() : '');
+    if (!isLibur && typeof isTanggalLibur === 'function' && tgl) {
+      liburLocal = isTanggalLibur(tgl);
+    }
+  } catch (_) {}
+  const liburAktif = isLibur || !!liburLocal;
+  const liburKet = meta.libur_keterangan || (liburLocal && liburLocal.keterangan) || '';
+
+  _amIsHariMengajar = !liburAktif && meta.is_hari_mengajar !== false;
   _amJadwalHari = meta.jadwal_hari || _amJadwalHari || [];
-  // sync checkboxes if meta has jadwal
   if (Array.isArray(meta.jadwal_hari)) {
     document.querySelectorAll('.am-hari').forEach(cb => {
       cb.checked = meta.jadwal_hari.includes(cb.value);
     });
   }
-  if (meta.jadwal_diatur && !_amIsHariMengajar) {
+
+  if (liburAktif) {
+    if (banner) {
+      banner.style.display = '';
+      banner.innerHTML = '🏖 <b>Hari libur</b>' + (liburKet ? ' (' + escapeHtml(liburKet) + ')' : '') +
+        '. Absensi mapel <u>tidak diterima</u> · scanner dinonaktifkan · tidak dihitung Alpa.';
+    }
+    if (scanCard) { scanCard.style.opacity = '0.45'; scanCard.style.pointerEvents = 'none'; }
+    if (izinCard) { izinCard.style.opacity = '0.45'; izinCard.style.pointerEvents = 'none'; }
+    // tutup kamera jika sedang nyala
+    try { if (typeof amStopCam === 'function' && window._amCamOn) amStopCam(); } catch (_) {}
+  } else if (meta.jadwal_diatur && !_amIsHariMengajar) {
     if (banner) {
       banner.style.display = '';
       banner.innerHTML = '⏭ Tidak ada jam mapel pada <b>' + escapeHtml(meta.hari_tanggal || '') +
@@ -15099,19 +15121,24 @@ function applyAmHariMengajarUI(meta) {
         escapeHtml((_amJadwalHari || []).join(', ') || '—') +
         '</b>. Absensi mapel <u>dilewati</u> — tidak perlu absen, tidak dihitung Alpa.';
     }
-    if (scanCard) scanCard.style.opacity = '0.45';
-    if (izinCard) izinCard.style.opacity = '0.45';
+    if (scanCard) { scanCard.style.opacity = '0.45'; scanCard.style.pointerEvents = 'none'; }
+    if (izinCard) { izinCard.style.opacity = '0.45'; izinCard.style.pointerEvents = 'none'; }
   } else {
     if (banner) { banner.style.display = 'none'; banner.innerHTML = ''; }
-    if (scanCard) scanCard.style.opacity = '1';
-    if (izinCard) izinCard.style.opacity = '1';
+    if (scanCard) { scanCard.style.opacity = '1'; scanCard.style.pointerEvents = ''; }
+    if (izinCard) { izinCard.style.opacity = '1'; izinCard.style.pointerEvents = ''; }
   }
+
   const info = document.getElementById('amHariInfo');
-  if (info && meta.jadwal_diatur) {
-    info.textContent = 'Jadwal: ' + (_amJadwalHari || []).join(', ') +
-      (meta.is_hari_mengajar ? ' · Hari ini ADA jam mapel' : ' · Hari ini TIDAK ada jam mapel');
+  if (info) {
+    if (liburAktif) {
+      info.textContent = 'Hari libur' + (liburKet ? ': ' + liburKet : '') + ' — absensi mapel ditutup';
+    } else if (meta.jadwal_diatur) {
+      info.textContent = 'Jadwal: ' + (_amJadwalHari || []).join(', ') +
+        (meta.is_hari_mengajar ? ' · Hari ini ADA jam mapel' : ' · Hari ini TIDAK ada jam mapel');
+    }
   }
-}
+}}
 
 async function loadAbsenMapelData() {
   const am = amSelectedAmpu();
@@ -15285,8 +15312,22 @@ async function absenMapelNisn(nisn, statusOverride) {
     toast('Pilih mapel & kelas dulu', 'err');
     return { ok: false, type: 'err', silent: false };
   }
+  // Cek hari libur (sama absensi umum)
+  try {
+    const tgl = document.getElementById('amTanggal')?.value || (typeof todayStr === 'function' ? todayStr() : '');
+    const lib = (typeof isTanggalLibur === 'function' && tgl) ? isTanggalLibur(tgl) : null;
+    if (lib) {
+      const ket = lib.keterangan || tgl;
+      const msg = 'Hari libur (' + ket + '). Absensi mapel tidak diterima.';
+      toast(msg, 'err');
+      if (typeof showBigPopup === 'function') {
+        showBigPopup('warn', 'Hari Libur', '<b>Hari libur</b><br>Absensi mapel tidak diterima.<br><small>' + escapeHtml(ket) + '</small>', 1500);
+      }
+      return { ok: false, type: 'reject', msg: msg };
+    }
+  } catch (_) {}
   if (_amIsHariMengajar === false) {
-    toast('Hari ini tidak ada jam mapel — absensi dilewati', 'err');
+    toast('Hari ini tidak ada jam mapel / hari libur — absensi dilewati', 'err');
     return { ok: false, type: 'reject', silent: false };
   }
   const kode = String(nisn || '').replace(/\D/g, '');
@@ -15390,6 +15431,14 @@ async function amStartCam() {
   const btn = document.getElementById('btnAmCam');
   const btnStop = document.getElementById('btnAmCamStop');
   if (!el) return;
+  try {
+    const tgl = document.getElementById('amTanggal')?.value || (typeof todayStr === 'function' ? todayStr() : '');
+    const lib = (typeof isTanggalLibur === 'function' && tgl) ? isTanggalLibur(tgl) : null;
+    if (lib) {
+      toast('Hari libur (' + (lib.keterangan || tgl) + '). Scanner mapel nonaktif.', 'err');
+      return;
+    }
+  } catch (_) {}
   if (_amIsHariMengajar === false) {
     toast('Scanner nonaktif: hari libur atau tidak ada jam mapel', 'err');
     return;
