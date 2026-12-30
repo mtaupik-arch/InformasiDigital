@@ -3670,17 +3670,21 @@
     </div>
     <div class="data-card" style="padding:0;margin-top:12px" id="amDetailCard">
       <div style="padding:10px 12px;border-bottom:1px solid #e8edf3;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-        <b style="font-size:13px;color:#1565c0">✏️ Detail / Edit Absen Mapel</b>
+        <b style="font-size:13px;color:#1565c0">✏️ Detail Absen 1 Siswa</b>
+        <span style="font-size:11px;color:#888">Cari NISN/nama · tampil semua tanggal di rentang</span>
         <span class="spacer"></span>
+        <input type="text" id="amDetailQ" class="search-box" placeholder="Cari NISN atau nama siswa…"
+          style="min-width:180px;max-width:240px;padding:6px 10px;font-size:13px" autocomplete="off" />
         <label style="font-size:11px;color:#555">Dari <input type="date" id="amDetailDari" style="padding:4px 6px;border:1px solid #cfd8dc;border-radius:6px;font-size:12px" /></label>
         <label style="font-size:11px;color:#555">Sampai <input type="date" id="amDetailSampai" style="padding:4px 6px;border:1px solid #cfd8dc;border-radius:6px;font-size:12px" /></label>
-        <button type="button" class="btn btn-outline btn-sm" id="btnAmDetailMuat">Muat Detail</button>
-        <span id="amDetailCount" style="font-size:11px;color:#888">0 baris</span>
+        <button type="button" class="btn btn-primary btn-sm" id="btnAmDetailMuat">🔍 Cari</button>
+        <span id="amDetailCount" style="font-size:11px;color:#888">—</span>
       </div>
-      <div class="data-table-wrap" style="max-height:360px;overflow:auto">
+      <div id="amDetailSiswaLabel" style="display:none;padding:8px 12px;background:#e3f2fd;border-bottom:1px solid #bbdefb;font-size:13px;font-weight:600;color:#1565c0"></div>
+      <div class="data-table-wrap" style="max-height:420px;overflow:auto">
         <table class="data-table" id="tableAmDetail">
           <thead><tr><th>No</th><th>Tanggal</th><th>NISN</th><th>Nama</th><th>Status</th><th>Jam</th><th>Aksi</th></tr></thead>
-          <tbody id="tbodyAmDetail"><tr class="empty-row"><td colspan="7">Muat data mapel/kelas dulu</td></tr></tbody>
+          <tbody id="tbodyAmDetail"><tr class="empty-row"><td colspan="7">Ketik NISN atau nama siswa, atur rentang tanggal, lalu klik Cari</td></tr></tbody>
         </table>
       </div>
     </div>
@@ -14909,6 +14913,123 @@ async function loadAmJadwalHari() {
 }
 
 
+
+function renderAmDetailTable(detailAll) {
+  const tbD = document.getElementById('tbodyAmDetail');
+  const cntD = document.getElementById('amDetailCount');
+  const labelEl = document.getElementById('amDetailSiswaLabel');
+  const qRaw = String(document.getElementById('amDetailQ')?.value || '').trim();
+  if (!tbD) return;
+
+  if (!qRaw) {
+    if (cntD) cntD.textContent = '—';
+    if (labelEl) { labelEl.style.display = 'none'; labelEl.textContent = ''; }
+    tbD.innerHTML = '<tr class="empty-row"><td colspan="7">Ketik NISN atau nama siswa, atur rentang tanggal, lalu klik <b>Cari</b></td></tr>';
+    return;
+  }
+
+  const qDig = qRaw.replace(/\D/g, '');
+  const qName = qRaw.toLowerCase();
+  // Filter: cocok NISN (partial) atau nama (partial)
+  let filtered = (detailAll || []).filter((r) => {
+    const nisn = String(r.nisn || r.kode || '').replace(/\D/g, '');
+    const nama = String(r.nama || '').toLowerCase();
+    if (qDig.length >= 3 && nisn.includes(qDig)) return true;
+    if (qName.length >= 2 && /[a-zA-Z\u00C0-\u024F]/.test(qRaw) && nama.includes(qName)) return true;
+    if (qDig.length >= 3 && nisn.endsWith(qDig)) return true;
+    return false;
+  });
+
+  // Jika lebih dari 1 siswa cocok, ambil siswa dengan match terkuat (NISN exact > nama)
+  if (filtered.length) {
+    const byNisn = new Map();
+    for (const r of filtered) {
+      const nisn = String(r.nisn || r.kode || '').replace(/\D/g, '');
+      if (!byNisn.has(nisn)) byNisn.set(nisn, []);
+      byNisn.get(nisn).push(r);
+    }
+    if (byNisn.size > 1) {
+      // prioritaskan NISN yang paling mirip
+      let bestKey = null;
+      let bestScore = -1;
+      for (const [nisn, rows] of byNisn) {
+        let score = 0;
+        if (qDig && nisn === qDig) score = 100;
+        else if (qDig && nisn.includes(qDig)) score = 50 + Math.min(qDig.length, 20);
+        const nama = String(rows[0]?.nama || '').toLowerCase();
+        if (qName && nama === qName) score += 40;
+        else if (qName && nama.includes(qName)) score += 20;
+        if (score > bestScore) { bestScore = score; bestKey = nisn; }
+      }
+      filtered = byNisn.get(bestKey) || filtered;
+    } else {
+      filtered = [...byNisn.values()][0];
+    }
+  }
+
+  // urut tanggal naik (kronologis) untuk 1 siswa
+  filtered = filtered.slice().sort((a, b) => String(a.tanggal || '').localeCompare(String(b.tanggal || '')));
+
+  if (cntD) cntD.textContent = filtered.length + ' hari';
+  if (labelEl) {
+    if (filtered.length) {
+      const n0 = filtered[0];
+      const hadir = filtered.filter(r => /hadir|tw|tl/i.test(String(r.status||''))).length;
+      const izin = filtered.filter(r => /izin/i.test(String(r.status||''))).length;
+      const sakit = filtered.filter(r => /sakit/i.test(String(r.status||''))).length;
+      const alpa = filtered.filter(r => /alpa|tidak/i.test(String(r.status||''))).length;
+      labelEl.style.display = '';
+      labelEl.innerHTML = '👤 ' + escapeHtml(n0.nama || '') + ' · NISN ' + escapeHtml(maskNisn(String(n0.nisn || n0.kode || '')))
+        + ' · <span style="color:#2e7d32">H ' + hadir + '</span>'
+        + ' · <span style="color:#f9a825">I ' + izin + '</span>'
+        + ' · <span style="color:#ef6c00">S ' + sakit + '</span>'
+        + ' · <span style="color:#c62828">A ' + alpa + '</span>'
+        + ' · total ' + filtered.length + ' record';
+    } else {
+      labelEl.style.display = '';
+      labelEl.textContent = 'Tidak ada absensi untuk "' + qRaw + '" di rentang tanggal ini';
+    }
+  }
+
+  if (!filtered.length) {
+    tbD.innerHTML = '<tr class="empty-row"><td colspan="7">Tidak ada data absensi siswa ini di rentang tanggal</td></tr>';
+    return;
+  }
+  const stOpt = ['Hadir','Izin','Sakit','Alpa'];
+  tbD.innerHTML = filtered.map((r, i) => {
+    const st = String(r.status || 'Hadir');
+    const opts = stOpt.map(s => {
+      const sel = (s === st || ((st === 'TW' || st === 'TL') && s === 'Hadir')) ? ' selected' : '';
+      return '<option value="'+s+'"'+sel+'>'+s+'</option>';
+    }).join('');
+    const jam = r.jam ? String(r.jam).slice(11,19) : '—';
+    const id = r.id != null ? String(r.id) : '';
+    return '<tr data-id="'+escapeHtml(id)+'">'
+      + '<td>'+(i+1)+'</td>'
+      + '<td style="font-size:11px;white-space:nowrap">'+escapeHtml(String(r.tanggal||''))+'</td>'
+      + '<td style="font-family:monospace;font-size:11px">'+escapeHtml(maskNisn(String(r.nisn||r.kode||'')))+'</td>'
+      + '<td>'+escapeHtml(r.nama||'')+'</td>'
+      + '<td><select class="am-detail-status" data-id="'+escapeHtml(id)+'" style="padding:2px 4px;font-size:12px;border-radius:4px">'+opts+'</select></td>'
+      + '<td style="font-size:11px">'+escapeHtml(jam)+'</td>'
+      + '<td style="white-space:nowrap">'
+      + '<button type="button" class="btn btn-outline btn-sm am-detail-save" data-id="'+escapeHtml(id)+'" style="padding:2px 6px;font-size:11px">💾</button> '
+      + '<button type="button" class="btn btn-outline btn-sm am-detail-del" data-id="'+escapeHtml(id)+'" style="padding:2px 6px;font-size:11px;color:#c62828">🗑</button>'
+      + '</td></tr>';
+  }).join('');
+}
+
+async function loadAmDetailSiswa() {
+  const q = String(document.getElementById('amDetailQ')?.value || '').trim();
+  if (!q) {
+    toast('Ketik NISN atau nama siswa dulu', 'err');
+    renderAmDetailTable([]);
+    return;
+  }
+  await loadAbsenMapelData();
+  // render ulang pakai data terbaru + filter pencarian
+  renderAmDetailTable(window._amDetailRows || []);
+}
+
 async function amDetailSave(id) {
   if (!id) return;
   const am = amSelectedAmpu();
@@ -15002,12 +15123,14 @@ async function loadAbsenMapelData() {
   try {
     const detailDari = document.getElementById('amDetailDari')?.value || '';
     const detailSampai = document.getElementById('amDetailSampai')?.value || '';
+    const detailQ = document.getElementById('amDetailQ')?.value || '';
     const res = await apiCall('list_absen_mapel', {
       mapel_id: am.mapel_id,
       kelas_id: am.kelas_id,
       tanggal,
       dari: detailDari || undefined,
       sampai: detailSampai || undefined,
+      detail_q: detailQ.trim() || undefined,
       periode_id: (typeof getSelectedPeriodeId === 'function' ? getSelectedPeriodeId() : null) || periodeAktifId() || null,
     });
     renderAbsenMapelTables(res);
@@ -15150,38 +15273,10 @@ function renderAbsenMapelTables(res) {
     }
   }
 
-  const detail = res?.data?.detail || [];
-  window._amDetailRows = detail;
-  const tbD = document.getElementById('tbodyAmDetail');
-  const cntD = document.getElementById('amDetailCount');
-  if (cntD) cntD.textContent = detail.length + ' baris';
-  if (tbD) {
-    if (!detail.length) {
-      tbD.innerHTML = '<tr class="empty-row"><td colspan="7">Belum ada data absensi di rentang ini</td></tr>';
-    } else {
-      const stOpt = ['Hadir','Izin','Sakit','Alpa'];
-      tbD.innerHTML = detail.map((r, i) => {
-        const st = String(r.status || 'Hadir');
-        const opts = stOpt.map(s => {
-          const sel = (s === st || ((st === 'TW' || st === 'TL') && s === 'Hadir')) ? ' selected' : '';
-          return '<option value="'+s+'"'+sel+'>'+s+'</option>';
-        }).join('');
-        const jam = r.jam ? String(r.jam).slice(11,19) : '—';
-        const id = r.id != null ? String(r.id) : '';
-        return '<tr data-id="'+escapeHtml(id)+'">'
-          + '<td>'+(i+1)+'</td>'
-          + '<td style="font-size:11px;white-space:nowrap">'+escapeHtml(String(r.tanggal||''))+'</td>'
-          + '<td style="font-family:monospace;font-size:11px">'+escapeHtml(maskNisn(String(r.nisn||r.kode||'')))+'</td>'
-          + '<td>'+escapeHtml(r.nama||'')+'</td>'
-          + '<td><select class="am-detail-status" data-id="'+escapeHtml(id)+'" style="padding:2px 4px;font-size:12px;border-radius:4px">'+opts+'</select></td>'
-          + '<td style="font-size:11px">'+escapeHtml(jam)+'</td>'
-          + '<td style="white-space:nowrap">'
-          + '<button type="button" class="btn btn-outline btn-sm am-detail-save" data-id="'+escapeHtml(id)+'" style="padding:2px 6px;font-size:11px">💾</button> '
-          + '<button type="button" class="btn btn-outline btn-sm am-detail-del" data-id="'+escapeHtml(id)+'" style="padding:2px 6px;font-size:11px;color:#c62828">🗑</button>'
-          + '</td></tr>';
-      }).join('');
-    }
-  }
+  // Detail hanya untuk 1 siswa (hasil pencarian NISN/nama)
+  const detailAll = res?.data?.detail || [];
+  window._amDetailRows = detailAll;
+  renderAmDetailTable(detailAll);
 }
 
 async function absenMapelNisn(nisn, statusOverride) {
@@ -15393,7 +15488,8 @@ document.getElementById('amFilterAmpu')?.addEventListener('change', () => {
 });
 document.getElementById('btnAmSimpanHari')?.addEventListener('click', () => saveAmJadwalHari());
 
-document.getElementById('btnAmDetailMuat')?.addEventListener('click', () => loadAbsenMapelData());
+document.getElementById('btnAmDetailMuat')?.addEventListener('click', () => loadAmDetailSiswa());
+document.getElementById('amDetailQ')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); loadAmDetailSiswa(); } });
 document.getElementById('tbodyAmDetail')?.addEventListener('click', (e) => {
   const btn = e.target && e.target.closest ? e.target.closest('button') : null;
   if (!btn) return;
