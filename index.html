@@ -14969,9 +14969,11 @@ function renderAbsenMapelTables(res) {
   }
   const rangeEl = document.getElementById('amRekapRange');
   if (rangeEl) {
-    rangeEl.textContent = (meta.rekap_dari && meta.rekap_sampai)
+    let rt = (meta.rekap_dari && meta.rekap_sampai)
       ? (meta.rekap_dari + ' s/d ' + meta.rekap_sampai)
       : '';
+    if (meta.rekap_rows != null) rt += ' · ' + meta.rekap_rows + ' record';
+    rangeEl.textContent = rt;
   }
   const hadirList = res?.data?.hadir || [];
   const belumList = res?.data?.belum || [];
